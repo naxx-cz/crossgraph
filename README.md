@@ -2,23 +2,23 @@
 
 CrossGraph is an open-source multi-repo code and system graph engine with an MCP server for AI coding agents and Kubernetes agent harnesses.
 
-It indexes many repositories into one graph: source symbols, HTTP APIs, SQL tables, Kafka topics, and RabbitMQ queues/exchanges. Agents can then search, trace cross-repo calls, and compute blast radius before changing code.
+It indexes many repositories into one graph: source symbols, HTTP APIs, SQL tables, Kafka topics, RabbitMQ queues/exchanges, NATS subjects, and AWS SQS/SNS destinations. Agents can then search, trace cross-repo calls, and compute blast radius before changing code.
 
 ## Architecture
 
 1. **Scan** reads `crossgraph.yaml` (or discovers git repos in a workspace) and walks each repository.
 2. **Extract** uses tree-sitter language plugins plus framework, SQL (`sqlglot`), and messaging extractors.
-3. **Link** deterministically connects HTTP clients to endpoints, SQL readers/writers to shared tables, and Kafka/RabbitMQ producers to consumers.
+3. **Link** deterministically connects HTTP clients to endpoints, SQL readers/writers to shared tables, and Kafka/RabbitMQ/NATS/SQS/SNS producers to consumers.
 4. **Store** persists the graph in SQLite (default, WAL + FTS5) or PostgreSQL.
 5. **Serve** exposes CLI commands and MCP tools over stdio or Streamable HTTP.
 
 ### Graph model
 
-**Nodes:** `repository`, `file`, `symbol` (`class`, `interface`, `function`, `method`), `http_endpoint`, `http_client_call`, `db_table`, `kafka_topic`, `rabbitmq_queue`, `rabbitmq_exchange`.
+**Nodes:** `repository`, `file`, `symbol` (`class`, `interface`, `function`, `method`), `http_endpoint`, `http_client_call`, `db_table`, `kafka_topic`, `rabbitmq_queue`, `rabbitmq_exchange`, `nats_subject`, `sqs_queue`, `sns_topic`.
 
 **Intra-repo edges:** `CONTAINS`, `DEFINES`, `CALLS`, `IMPORTS`, `INHERITS`.
 
-**Cross-repo edges:** `HTTP_CALLS`, `SQL_READS`, `SQL_WRITES`, `KAFKA_PRODUCES`, `KAFKA_CONSUMES`, `RABBITMQ_PUBLISHES`, `RABBITMQ_CONSUMES`.
+**Cross-repo edges:** `HTTP_CALLS`, `SQL_READS`, `SQL_WRITES`, `KAFKA_PRODUCES`, `KAFKA_CONSUMES`, `RABBITMQ_PUBLISHES`, `RABBITMQ_CONSUMES`, `NATS_PUBLISHES`, `NATS_CONSUMES`, `SQS_SENDS`, `SQS_CONSUMES`, `SNS_PUBLISHES`.
 
 Language grammars are loaded optionally. If a grammar package is missing, CrossGraph skips that language and continues.
 
@@ -37,6 +37,26 @@ Language grammars are loaded optionally. If a grammar package is missing, CrossG
 | Spring JDBC / MyBatis / JPA | Java, Kotlin | — | — | — | `JdbcTemplate` / `JdbcClient`, MyBatis `@Select/@Insert/@Update/@Delete`, `EntityManager.createNativeQuery` |
 
 HTTP paths are normalized with the same helpers across JVM frameworks (`{id}`, `:id`, and template parameters become `{}`) so clients and servers can be linked across repositories. SmallRye channel names are resolved through `application.properties`, `application.yml` / `application.yaml`, or `microprofile-config.properties` when those files define `mp.messaging.incoming|outgoing.<channel>.topic|queue|address|connector`.
+
+### Messaging & Event Streaming support
+
+| Stack | Languages | Produce / send | Consume / subscribe | Graph nodes |
+| --- | --- | --- | --- | --- |
+| Spring Kafka / Rabbit | Java, Kotlin | `KafkaTemplate.send`, `RabbitTemplate.convertAndSend` | `@KafkaListener`, `@RabbitListener` | `kafka_topic`, `rabbitmq_queue`, `rabbitmq_exchange` |
+| Micronaut Messaging | Java, Kotlin | `@KafkaClient` + `@Topic`, `@RabbitClient` | `@KafkaListener`, `@RabbitListener` | Kafka / RabbitMQ |
+| Quarkus / SmallRye | Java, Kotlin | `@Outgoing`, `@Channel` + `Emitter` | `@Incoming` | Kafka / RabbitMQ via `mp.messaging.*` |
+| Kafka Streams | Java, Kotlin | `.to`, `.through`, `Produced` | `.stream`, `.table`, `.globalTable`, `Consumed` | `kafka_topic` |
+| Spring Cloud Stream | Java, Kotlin | `*-out-*` bindings, `StreamBridge.send` | `*-in-*` bindings | Kafka or RabbitMQ from binder config |
+| Native Kafka clients | Java, Kotlin | `KafkaProducer` + `ProducerRecord` | `KafkaConsumer.subscribe(List.of / Arrays.asList / Collections.singleton)` | `kafka_topic` |
+| Python Kafka | Python | `confluent_kafka.Producer.produce`, `KafkaProducer.send`, `AIOKafkaProducer.send_and_wait` | `Consumer.subscribe`, `KafkaConsumer(...)` | `kafka_topic` |
+| Go Kafka | Go | `kafka.Writer{Topic}`, sarama `ProducerMessage` | `kafka.NewReader`, `ConsumePartition`, `Consume` | `kafka_topic` |
+| Node Kafka | JS, TS | kafkajs `producer.send({ topic })` | `consumer.subscribe({ topic \| topics })` | `kafka_topic` |
+| Polyglot RabbitMQ | Python, JS/TS, Go | pika/aio-pika `basic_publish`, amqplib `publish` / `sendToQueue`, amqp `Publish` | `basic_consume`, `consume`, `Consume` | `rabbitmq_queue`, `rabbitmq_exchange` |
+| NATS / JetStream | Go, Python, JS/TS, Java | `publish`, `request`, `js.publish` | `subscribe`, `js.subscribe` | `nats_subject` |
+| AWS SQS / SNS | Python, Java, JS/TS, Go | boto3 / SDK `send_message`, `publish` | `receive_message`, `@SqsListener` | `sqs_queue`, `sns_topic` |
+| AsyncAPI 2.x / 3.x | YAML, JSON | `publish` / `send` operations | `subscribe` / `receive` operations | Kafka, RabbitMQ, NATS, SQS, SNS from protocol |
+
+Deep extractors live under `src/crossgraph/extract/messaging/` and run alongside the original Spring/Micronaut/SmallRye Kafka and RabbitMQ extractors. Spring Cloud Stream destinations are read from `application.yml`, `application.yaml`, and `application.properties`. AsyncAPI contracts in `asyncapi.yaml` / `asyncapi.yml` / `asyncapi.json` emit the same shared boundary nodes so contract-first repositories link with code repositories.
 
 ## Quickstart
 
@@ -70,7 +90,7 @@ uv run crossgraph search OrderController
 uv run crossgraph impact orders
 ```
 
-A ready-made multi-repo fixture lives in `tests/fixtures/multi-repo`.
+Ready-made fixtures live in `tests/fixtures/multi-repo`, `tests/fixtures/jvm-multi-repo`, and `tests/fixtures/messaging-multi-repo`.
 
 ```bash
 uv run crossgraph scan --config tests/fixtures/multi-repo/crossgraph.yaml --workspace tests/fixtures/multi-repo
@@ -113,7 +133,7 @@ The MCP endpoint is `http://<host>:8000/mcp`. Health checks are available at `/h
 | `list_repos` | Indexed repositories and counts |
 | `search_symbols` | Search symbols and related nodes |
 | `get_symbol_context` | Node, file, neighbors, and edges |
-| `list_boundaries` | HTTP, SQL, Kafka, and RabbitMQ boundaries |
+| `list_boundaries` | HTTP, SQL, Kafka, RabbitMQ, NATS, SQS, and SNS boundaries |
 | `trace_cross_repo` | Cross-repo hops from a node |
 | `blast_radius` | Downstream/upstream impact across repos |
 

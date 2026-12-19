@@ -1,0 +1,18 @@
+asyncapi: 2.6.0
+info:
+  title: Order Events
+  version: 1.0.0
+servers:
+  production:
+    url: kafka:9092
+    protocol: kafka
+channels:
+  order-events:
+    publish:
+      message:
+        payload:
+          type: object
+    subscribe:
+      message:
+        payload:
+          type: object

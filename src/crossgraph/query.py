@@ -15,6 +15,9 @@ BOUNDARY_NODE_KINDS = {
     NodeKind.KAFKA_TOPIC,
     NodeKind.RABBITMQ_QUEUE,
     NodeKind.RABBITMQ_EXCHANGE,
+    NodeKind.NATS_SUBJECT,
+    NodeKind.SQS_QUEUE,
+    NodeKind.SNS_TOPIC,
 }
 
 
@@ -133,6 +136,9 @@ class QueryService:
                 NodeKind.KAFKA_TOPIC,
                 NodeKind.RABBITMQ_QUEUE,
                 NodeKind.RABBITMQ_EXCHANGE,
+                NodeKind.NATS_SUBJECT,
+                NodeKind.SQS_QUEUE,
+                NodeKind.SNS_TOPIC,
             }:
                 by_repo["_shared"].append(node.to_dict())
         return {
@@ -159,6 +165,9 @@ class QueryService:
             NodeKind.DB_TABLE: 1,
             NodeKind.KAFKA_TOPIC: 1,
             NodeKind.RABBITMQ_QUEUE: 1,
+            NodeKind.NATS_SUBJECT: 1,
+            NodeKind.SQS_QUEUE: 1,
+            NodeKind.SNS_TOPIC: 1,
             NodeKind.HTTP_CLIENT_CALL: 2,
             NodeKind.FILE: 3,
             NodeKind.REPOSITORY: 4,

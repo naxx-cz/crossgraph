@@ -47,6 +47,18 @@ def rabbitmq_exchange_id(exchange: str) -> str:
     return f"rabbitmq_exchange:{exchange}"
 
 
+def nats_subject_id(subject: str) -> str:
+    return f"nats_subject:{subject}"
+
+
+def sqs_queue_id(queue: str) -> str:
+    return f"sqs_queue:{queue}"
+
+
+def sns_topic_id(topic: str) -> str:
+    return f"sns_topic:{topic}"
+
+
 def normalize_table_name(table: str) -> str:
     cleaned = table.strip().strip('`"[]')
     cleaned = cleaned.replace('"', "").replace("`", "").replace("[", "").replace("]", "")

@@ -11,7 +11,7 @@ from crossgraph.extract.jpa import extract_orm_tables
 from crossgraph.extract.jvm.messaging import extract_jvm_messaging
 from crossgraph.extract.jvm.sql import extract_jvm_sql
 from crossgraph.extract.languages import extract_language, language_for_path
-from crossgraph.extract.messaging import extract_messaging
+from crossgraph.extract.messaging import extract_deep_messaging, extract_messaging
 from crossgraph.extract.sql import extract_sql
 from crossgraph.ids import file_id, repo_id
 from crossgraph.models import Edge, EdgeKind, Graph, Node, NodeKind
@@ -32,6 +32,19 @@ TEXT_SUFFIXES = {
     ".kt",
     ".kts",
     ".sql",
+    ".yml",
+    ".yaml",
+    ".properties",
+    ".json",
+}
+
+MESSAGING_CONFIG_NAMES = {
+    "application.yml",
+    "application.yaml",
+    "application.properties",
+    "asyncapi.yaml",
+    "asyncapi.yml",
+    "asyncapi.json",
 }
 
 
@@ -42,6 +55,7 @@ def extract_file(ctx: FileContext) -> Extraction:
     result.extend(extract_sql(ctx))
     result.extend(extract_jvm_sql(ctx))
     result.extend(extract_messaging(ctx))
+    result.extend(extract_deep_messaging(ctx))
     result.extend(extract_jvm_messaging(ctx))
     result.extend(extract_orm_tables(ctx))
     return result
@@ -66,7 +80,7 @@ def extract_repository(repo: RepoConfig, graph: Graph, ignore: list[str] | None 
         relative = path.relative_to(repo.path).as_posix()
         language = language_for_path(relative)
         suffix = path.suffix.lower()
-        if language is None and suffix != ".sql":
+        if language is None and suffix != ".sql" and not _is_messaging_config(path):
             continue
         try:
             data = path.read_bytes()
@@ -109,6 +123,16 @@ def _iter_files(root: Path, ignore_names: set[str]) -> list[Path]:
             continue
         if any(part in ignore_names for part in path.parts):
             continue
-        if path.suffix.lower() in TEXT_SUFFIXES:
+        suffix = path.suffix.lower()
+        if suffix in TEXT_SUFFIXES and (suffix not in {".yml", ".yaml", ".properties", ".json"} or _is_messaging_config(path)):
             files.append(path)
     return files
+
+
+def _is_messaging_config(path: Path) -> bool:
+    name = path.name.lower()
+    if name in MESSAGING_CONFIG_NAMES or name.startswith("asyncapi"):
+        return True
+    if name.startswith("application") and name.endswith((".yml", ".yaml", ".properties")):
+        return True
+    return name in {"microprofile-config.properties"}

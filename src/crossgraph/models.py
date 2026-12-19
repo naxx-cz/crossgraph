@@ -17,6 +17,9 @@ class NodeKind(StrEnum):
     KAFKA_TOPIC = "kafka_topic"
     RABBITMQ_QUEUE = "rabbitmq_queue"
     RABBITMQ_EXCHANGE = "rabbitmq_exchange"
+    NATS_SUBJECT = "nats_subject"
+    SQS_QUEUE = "sqs_queue"
+    SNS_TOPIC = "sns_topic"
 
 
 class SymbolKind(StrEnum):
@@ -39,6 +42,11 @@ class EdgeKind(StrEnum):
     KAFKA_CONSUMES = "KAFKA_CONSUMES"
     RABBITMQ_PUBLISHES = "RABBITMQ_PUBLISHES"
     RABBITMQ_CONSUMES = "RABBITMQ_CONSUMES"
+    NATS_PUBLISHES = "NATS_PUBLISHES"
+    NATS_CONSUMES = "NATS_CONSUMES"
+    SQS_SENDS = "SQS_SENDS"
+    SQS_CONSUMES = "SQS_CONSUMES"
+    SNS_PUBLISHES = "SNS_PUBLISHES"
 
 
 INTRA_REPO_EDGES = frozenset(
@@ -60,6 +68,11 @@ BOUNDARY_EDGES = frozenset(
         EdgeKind.KAFKA_CONSUMES,
         EdgeKind.RABBITMQ_PUBLISHES,
         EdgeKind.RABBITMQ_CONSUMES,
+        EdgeKind.NATS_PUBLISHES,
+        EdgeKind.NATS_CONSUMES,
+        EdgeKind.SQS_SENDS,
+        EdgeKind.SQS_CONSUMES,
+        EdgeKind.SNS_PUBLISHES,
     }
 )
 
@@ -69,6 +82,9 @@ SHARED_BOUNDARY_KINDS = frozenset(
         NodeKind.KAFKA_TOPIC,
         NodeKind.RABBITMQ_QUEUE,
         NodeKind.RABBITMQ_EXCHANGE,
+        NodeKind.NATS_SUBJECT,
+        NodeKind.SQS_QUEUE,
+        NodeKind.SNS_TOPIC,
     }
 )
 
