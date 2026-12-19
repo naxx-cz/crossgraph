@@ -172,6 +172,8 @@ def extract_language(ctx: FileContext) -> Extraction:
         return result
     grammar = get_grammar(plugin.grammar_name)
     if grammar is None:
+        if ctx.language == "csharp":
+            _csharp_regex_fallback(ctx, result, file_id(ctx.repo, ctx.relative_path))
         return result
 
     tree = parse_source(grammar, ctx.source_bytes)
@@ -240,6 +242,13 @@ def extract_language(ctx: FileContext) -> Extraction:
 
 _KOTLIN_TYPE = re.compile(r"\b(?P<kind>class|interface|object)\s+(?P<name>[A-Za-z_][\w]*)")
 _KOTLIN_FUN = re.compile(r"\bfun\s+(?P<name>[A-Za-z_][\w]*)\s*\(")
+_CSHARP_TYPE = re.compile(
+    r"\b(?P<kind>class|interface|record|struct)\s+(?P<name>[A-Za-z_][\w]*)"
+)
+_CSHARP_METHOD = re.compile(
+    r"(?:public|private|protected|internal|static|async|override|virtual|sealed|\s)+"
+    r"(?:[\w.<>,\[\]?]+\s+)+(?P<name>[A-Za-z_][\w]*)\s*\("
+)
 
 
 def _kotlin_regex_fallback(ctx: FileContext, result: Extraction, file_node_id: str) -> None:
@@ -312,6 +321,68 @@ def _kotlin_regex_fallback(ctx: FileContext, result: Extraction, file_node_id: s
             current_type = None
     # Close type scope on a lone closing brace.
     return
+
+
+def _csharp_regex_fallback(ctx: FileContext, result: Extraction, file_node_id: str) -> None:
+    """Recover C# symbols when the optional tree-sitter grammar is unavailable."""
+    existing = {(node.name, node.symbol_kind) for node in result.nodes if node.kind == NodeKind.SYMBOL}
+    current_type: str | None = None
+    for line_no, line in enumerate(ctx.source.splitlines(), start=1):
+        type_match = _CSHARP_TYPE.search(line)
+        if type_match:
+            name = type_match.group("name")
+            kind = (
+                SymbolKind.INTERFACE
+                if type_match.group("kind") == "interface"
+                else SymbolKind.CLASS
+            )
+            current_type = name
+            if (name, str(kind)) in existing or (name, kind) in existing:
+                continue
+            node = Node(
+                id=symbol_id(ctx.repo, ctx.relative_path, name, str(kind)),
+                kind=NodeKind.SYMBOL,
+                name=name,
+                qualified_name=name,
+                repo=ctx.repo,
+                path=ctx.relative_path,
+                language=ctx.language,
+                symbol_kind=str(kind),
+                start_line=line_no,
+                end_line=line_no,
+            )
+            result.nodes.append(node)
+            result.edges.append(Edge(src=file_node_id, dst=node.id, kind=EdgeKind.DEFINES))
+            existing.add((name, str(kind)))
+            continue
+        method_match = _CSHARP_METHOD.search(line)
+        if not method_match or current_type is None:
+            if line.strip() == "}":
+                current_type = None
+            continue
+        name = method_match.group("name")
+        if name in {"if", "for", "while", "switch", "catch", "using", "return", "class"}:
+            continue
+        qualified = f"{current_type}.{name}"
+        if (name, str(SymbolKind.METHOD)) in existing:
+            continue
+        node = Node(
+            id=symbol_id(ctx.repo, ctx.relative_path, qualified, str(SymbolKind.METHOD)),
+            kind=NodeKind.SYMBOL,
+            name=name,
+            qualified_name=qualified,
+            repo=ctx.repo,
+            path=ctx.relative_path,
+            language=ctx.language,
+            symbol_kind=str(SymbolKind.METHOD),
+            start_line=line_no,
+            end_line=line_no,
+        )
+        result.nodes.append(node)
+        result.edges.append(Edge(src=file_node_id, dst=node.id, kind=EdgeKind.DEFINES))
+        existing.add((name, str(SymbolKind.METHOD)))
+        if line.strip() == "}":
+            current_type = None
 
 
 def _symbol_from_node(

@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from crossgraph.config import IGNORE_DIR_NAMES, RepoConfig
+from crossgraph.extract.backends import extract_backends
 from crossgraph.extract.base import Extraction, FileContext
 from crossgraph.extract.http import extract_http
 from crossgraph.extract.jpa import extract_orm_tables
@@ -68,6 +69,7 @@ def extract_file(ctx: FileContext) -> Extraction:
     result.extend(extract_rpc(ctx))
     result.extend(extract_openapi(ctx))
     result.extend(extract_web(ctx))
+    result.extend(extract_backends(ctx))
     return result
 
 
