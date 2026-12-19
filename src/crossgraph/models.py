@@ -1,0 +1,147 @@
+"""Unified multi-repo graph model."""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass, field
+from enum import StrEnum
+from typing import Any
+
+
+class NodeKind(StrEnum):
+    REPOSITORY = "repository"
+    FILE = "file"
+    SYMBOL = "symbol"
+    HTTP_ENDPOINT = "http_endpoint"
+    HTTP_CLIENT_CALL = "http_client_call"
+    DB_TABLE = "db_table"
+    KAFKA_TOPIC = "kafka_topic"
+    RABBITMQ_QUEUE = "rabbitmq_queue"
+    RABBITMQ_EXCHANGE = "rabbitmq_exchange"
+
+
+class SymbolKind(StrEnum):
+    CLASS = "class"
+    INTERFACE = "interface"
+    FUNCTION = "function"
+    METHOD = "method"
+
+
+class EdgeKind(StrEnum):
+    CONTAINS = "CONTAINS"
+    DEFINES = "DEFINES"
+    CALLS = "CALLS"
+    IMPORTS = "IMPORTS"
+    INHERITS = "INHERITS"
+    HTTP_CALLS = "HTTP_CALLS"
+    SQL_READS = "SQL_READS"
+    SQL_WRITES = "SQL_WRITES"
+    KAFKA_PRODUCES = "KAFKA_PRODUCES"
+    KAFKA_CONSUMES = "KAFKA_CONSUMES"
+    RABBITMQ_PUBLISHES = "RABBITMQ_PUBLISHES"
+    RABBITMQ_CONSUMES = "RABBITMQ_CONSUMES"
+
+
+INTRA_REPO_EDGES = frozenset(
+    {
+        EdgeKind.CONTAINS,
+        EdgeKind.DEFINES,
+        EdgeKind.CALLS,
+        EdgeKind.IMPORTS,
+        EdgeKind.INHERITS,
+    }
+)
+
+BOUNDARY_EDGES = frozenset(
+    {
+        EdgeKind.HTTP_CALLS,
+        EdgeKind.SQL_READS,
+        EdgeKind.SQL_WRITES,
+        EdgeKind.KAFKA_PRODUCES,
+        EdgeKind.KAFKA_CONSUMES,
+        EdgeKind.RABBITMQ_PUBLISHES,
+        EdgeKind.RABBITMQ_CONSUMES,
+    }
+)
+
+SHARED_BOUNDARY_KINDS = frozenset(
+    {
+        NodeKind.DB_TABLE,
+        NodeKind.KAFKA_TOPIC,
+        NodeKind.RABBITMQ_QUEUE,
+        NodeKind.RABBITMQ_EXCHANGE,
+    }
+)
+
+
+@dataclass(slots=True)
+class Node:
+    id: str
+    kind: NodeKind
+    name: str
+    qualified_name: str
+    repo: str | None = None
+    path: str | None = None
+    language: str | None = None
+    symbol_kind: str | None = None
+    start_line: int | None = None
+    end_line: int | None = None
+    extra: dict[str, Any] = field(default_factory=dict)
+
+    def to_dict(self) -> dict[str, Any]:
+        data = asdict(self)
+        data["kind"] = str(self.kind)
+        return data
+
+
+@dataclass(slots=True)
+class Edge:
+    src: str
+    dst: str
+    kind: EdgeKind
+    extra: dict[str, Any] = field(default_factory=dict)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"src": self.src, "dst": self.dst, "kind": str(self.kind), "extra": self.extra}
+
+    @property
+    def key(self) -> tuple[str, str, str, str]:
+        discriminator = ""
+        if self.extra.get("unresolved"):
+            discriminator = str(self.extra.get("import") or self.extra.get("callee") or "")
+        elif self.extra.get("routing_key"):
+            discriminator = str(self.extra.get("routing_key"))
+        return (self.src, self.dst, str(self.kind), discriminator)
+
+
+@dataclass
+class Graph:
+    nodes: dict[str, Node] = field(default_factory=dict)
+    edges: dict[tuple[str, str, str, str], Edge] = field(default_factory=dict)
+
+    def add_node(self, node: Node) -> Node:
+        existing = self.nodes.get(node.id)
+        if existing is None:
+            self.nodes[node.id] = node
+            return node
+        # Merge extra metadata from later extractors without dropping identity.
+        merged = {**existing.extra, **node.extra}
+        existing.extra = merged
+        if not existing.path and node.path:
+            existing.path = node.path
+        if not existing.repo and node.repo:
+            existing.repo = node.repo
+        if existing.start_line is None and node.start_line is not None:
+            existing.start_line = node.start_line
+            existing.end_line = node.end_line
+        return existing
+
+    def add_edge(self, edge: Edge) -> None:
+        if edge.src not in self.nodes or edge.dst not in self.nodes:
+            return
+        self.edges.setdefault(edge.key, edge)
+
+    def node_list(self) -> list[Node]:
+        return list(self.nodes.values())
+
+    def edge_list(self) -> list[Edge]:
+        return list(self.edges.values())

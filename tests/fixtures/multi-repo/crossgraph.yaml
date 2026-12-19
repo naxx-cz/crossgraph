@@ -1,0 +1,12 @@
+name: commerce-demo
+repos:
+  - name: frontend
+    path: ./frontend
+  - name: order-service
+    path: ./order-service
+  - name: inventory-service
+    path: ./inventory-service
+  - name: fulfillment
+    path: ./fulfillment
+database:
+  url: sqlite:///./.crossgraph/graph.db
