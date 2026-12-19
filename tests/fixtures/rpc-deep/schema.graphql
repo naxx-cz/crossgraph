@@ -1,0 +1,21 @@
+type Query {
+  order(id: ID!): Order
+  orders: [Order!]!
+}
+
+extend type Query {
+  orderStatus(id: ID!): String
+}
+
+type Mutation {
+  createOrder(sku: String!): Order
+}
+
+type Subscription {
+  orderUpdated: Order
+}
+
+type Order {
+  id: ID!
+  sku: String!
+}

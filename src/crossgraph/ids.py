@@ -59,6 +59,37 @@ def sns_topic_id(topic: str) -> str:
     return f"sns_topic:{topic}"
 
 
+def grpc_service_key(service: str, package: str | None = None) -> str:
+    service = service.strip()
+    package = (package or "").strip()
+    if package:
+        return f"{package}.{service}"
+    return service
+
+
+def grpc_method_key(service: str, method: str, package: str | None = None) -> str:
+    return f"{grpc_service_key(service, package)}/{method.strip()}"
+
+
+def grpc_service_id(service: str, package: str | None = None) -> str:
+    return f"grpc_service:{grpc_service_key(service, package)}"
+
+
+def grpc_method_id(service: str, method: str, package: str | None = None) -> str:
+    return f"grpc_method:{grpc_method_key(service, method, package)}"
+
+
+def graphql_operation_id(operation_type: str, field_name: str) -> str:
+    kind = operation_type.strip().capitalize()
+    if kind.lower() == "query":
+        kind = "Query"
+    elif kind.lower() == "mutation":
+        kind = "Mutation"
+    elif kind.lower() == "subscription":
+        kind = "Subscription"
+    return f"graphql_operation:{kind}.{field_name.strip()}"
+
+
 def normalize_table_name(table: str) -> str:
     cleaned = table.strip().strip('`"[]')
     cleaned = cleaned.replace('"', "").replace("`", "").replace("[", "").replace("]", "")

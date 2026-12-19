@@ -1,0 +1,12 @@
+type Query {
+  order(id: ID!): Order
+}
+
+type Mutation {
+  createOrder(sku: String!): Order
+}
+
+type Order {
+  id: ID!
+  sku: String
+}

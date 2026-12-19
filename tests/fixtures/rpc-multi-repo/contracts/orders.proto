@@ -1,0 +1,15 @@
+syntax = "proto3";
+
+package orders.v1;
+
+message GetOrderRequest {
+  string id = 1;
+}
+
+message Order {
+  string id = 1;
+}
+
+service OrderService {
+  rpc GetOrder (GetOrderRequest) returns (Order);
+}
