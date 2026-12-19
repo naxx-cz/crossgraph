@@ -8,6 +8,8 @@ from crossgraph.config import IGNORE_DIR_NAMES, RepoConfig
 from crossgraph.extract.base import Extraction, FileContext
 from crossgraph.extract.http import extract_http
 from crossgraph.extract.jpa import extract_orm_tables
+from crossgraph.extract.jvm.messaging import extract_jvm_messaging
+from crossgraph.extract.jvm.sql import extract_jvm_sql
 from crossgraph.extract.languages import extract_language, language_for_path
 from crossgraph.extract.messaging import extract_messaging
 from crossgraph.extract.sql import extract_sql
@@ -38,7 +40,9 @@ def extract_file(ctx: FileContext) -> Extraction:
     result.extend(extract_language(ctx))
     result.extend(extract_http(ctx))
     result.extend(extract_sql(ctx))
+    result.extend(extract_jvm_sql(ctx))
     result.extend(extract_messaging(ctx))
+    result.extend(extract_jvm_messaging(ctx))
     result.extend(extract_orm_tables(ctx))
     return result
 

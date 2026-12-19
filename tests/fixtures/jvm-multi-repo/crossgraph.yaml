@@ -1,0 +1,18 @@
+name: jvm-frameworks
+repos:
+  - name: ktor-gateway
+    path: ./ktor-gateway
+  - name: micronaut-orders
+    path: ./micronaut-orders
+  - name: quarkus-billing
+    path: ./quarkus-billing
+  - name: helidon-mp-notify
+    path: ./helidon-mp-notify
+  - name: helidon-se-admin
+    path: ./helidon-se-admin
+  - name: vertx-edge
+    path: ./vertx-edge
+  - name: javalin-ops
+    path: ./javalin-ops
+  - name: jdbc-reports
+    path: ./jdbc-reports

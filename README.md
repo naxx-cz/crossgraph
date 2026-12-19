@@ -22,6 +22,22 @@ It indexes many repositories into one graph: source symbols, HTTP APIs, SQL tabl
 
 Language grammars are loaded optionally. If a grammar package is missing, CrossGraph skips that language and continues.
 
+### Java / Kotlin framework support
+
+| Framework | Languages | HTTP server | HTTP client | Messaging | DB / SQL |
+| --- | --- | --- | --- | --- | --- |
+| Spring Boot | Java, Kotlin | `@RestController`, `@RequestMapping`, `@GetMapping`… | `@FeignClient`, `RestTemplate` / `WebClient` | `@KafkaListener`, `KafkaTemplate`, `@RabbitListener`, `RabbitTemplate` | JPA `@Entity` / `@Table`, `@Query` |
+| Micronaut | Java, Kotlin | `@Controller` + `@Get` / `@Post` / `@Put` / `@Patch` / `@Delete` / `@Head` / `@Options` | `@Client` + method annotations, `HttpClient.exchange/retrieve` | `@KafkaListener` / `@KafkaClient` + `@Topic`, `@RabbitListener` / `@RabbitClient` + `@Queue` / `@Binding` | `@MappedEntity`, `@Query` on JDBC repositories |
+| Quarkus / Jakarta REST | Java, Kotlin | `@Path` + `@GET`…`@OPTIONS` | `@RegisterRestClient`, `RestClientBuilder` / `ClientBuilder` | SmallRye `@Incoming` / `@Outgoing` / `@Channel` with `mp.messaging.*` topic/queue resolution | Hibernate / Panache, `@NamedQuery` |
+| Helidon MP | Java | Jakarta REST | MicroProfile Rest Client | MicroProfile Reactive Messaging + `microprofile-config.properties` / YAML | JPA |
+| Helidon SE | Java | `HttpRouting` / `Routing.builder()` `.get/.post/...` and `.register` | `WebClient` `.get().uri(...)` | — | `DbClient` `query` / `dml` / `createQuery` |
+| Ktor | Kotlin | `routing`, nested `route("/base")`, `get/post/...` | `HttpClient.get/post/put/patch/delete/request` | — | — |
+| Vert.x Web | Java | `router.get/post/...`, `router.route(HttpMethod, path)` | `WebClient.get/post/requestAbs` | — | — |
+| Javalin | Java | `app.get/post/put/patch/delete` | — | — | — |
+| Spring JDBC / MyBatis / JPA | Java, Kotlin | — | — | — | `JdbcTemplate` / `JdbcClient`, MyBatis `@Select/@Insert/@Update/@Delete`, `EntityManager.createNativeQuery` |
+
+HTTP paths are normalized with the same helpers across JVM frameworks (`{id}`, `:id`, and template parameters become `{}`) so clients and servers can be linked across repositories. SmallRye channel names are resolved through `application.properties`, `application.yml` / `application.yaml`, or `microprofile-config.properties` when those files define `mp.messaging.incoming|outgoing.<channel>.topic|queue|address|connector`.
+
 ## Quickstart
 
 Requires Python 3.12+ and [uv](https://docs.astral.sh/uv/).

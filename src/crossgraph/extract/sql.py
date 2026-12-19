@@ -26,13 +26,17 @@ WRITE_EXPRESSIONS = (exp.Insert, exp.Update, exp.Delete, exp.Merge, exp.Create)
 
 
 def extract_sql(ctx: FileContext) -> Extraction:
-    result = Extraction()
     suffix = ctx.path.suffix.lower()
     snippets: list[tuple[str, int]] = []
     if suffix in SQL_FILE_SUFFIXES:
         snippets.append((ctx.source, 1))
     else:
         snippets.extend(_embedded_sql_snippets(ctx.source))
+    return extract_sql_snippets(ctx, snippets)
+
+
+def extract_sql_snippets(ctx: FileContext, snippets: list[tuple[str, int]]) -> Extraction:
+    result = Extraction()
     owner = file_id(ctx.repo, ctx.relative_path)
     for sql, line in snippets:
         _extract_sql_text(result, ctx, sql, owner, line)

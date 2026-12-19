@@ -5,9 +5,9 @@ from __future__ import annotations
 import re
 
 from crossgraph.extract.base import Extraction, FileContext
-from crossgraph.http_paths import join_http_paths, normalize_method, normalize_path
-from crossgraph.ids import file_id, http_client_call_id, http_endpoint_id
-from crossgraph.models import Edge, EdgeKind, Node, NodeKind
+from crossgraph.extract.http_emit import add_client_call, add_endpoint, line_of
+from crossgraph.extract.jvm.http import extract_jvm_http
+from crossgraph.http_paths import join_http_paths
 
 SPRING_METHOD_MAP = {
     "GetMapping": "GET",
@@ -84,6 +84,7 @@ def extract_http(ctx: FileContext) -> Extraction:
     language = ctx.language or ""
     if language in {"java", "kotlin"}:
         _extract_spring(ctx, result)
+        result.extend(extract_jvm_http(ctx))
     if language == "python":
         _extract_python(ctx, result)
     if language in {"javascript", "typescript", "tsx"}:
@@ -96,82 +97,6 @@ def extract_http(ctx: FileContext) -> Extraction:
     if language in {"java", "kotlin", "python", "go", "csharp"}:
         _extract_generic_clients(ctx, result)
     return result
-
-
-def _add_endpoint(
-    result: Extraction,
-    ctx: FileContext,
-    method: str,
-    path: str,
-    line: int,
-    framework: str,
-) -> Node:
-    normalized = normalize_path(path)
-    http_method = normalize_method(method) if method != "ANY" else "ANY"
-    node = Node(
-        id=http_endpoint_id(ctx.repo, http_method, normalized),
-        kind=NodeKind.HTTP_ENDPOINT,
-        name=f"{http_method} {normalized}",
-        qualified_name=f"{ctx.repo}:{http_method} {normalized}",
-        repo=ctx.repo,
-        path=ctx.relative_path,
-        language=ctx.language,
-        start_line=line,
-        extra={"method": http_method, "path": normalized, "raw_path": path, "framework": framework},
-    )
-    result.nodes.append(node)
-    result.edges.append(
-        Edge(src=file_id(ctx.repo, ctx.relative_path), dst=node.id, kind=EdgeKind.DEFINES)
-    )
-    return node
-
-
-def _add_client_call(
-    result: Extraction,
-    ctx: FileContext,
-    method: str,
-    url: str,
-    line: int,
-    client: str,
-) -> Node | None:
-    if not _looks_like_http_target(url):
-        return None
-    normalized = normalize_path(url)
-    http_method = normalize_method(method)
-    node = Node(
-        id=http_client_call_id(ctx.repo, ctx.relative_path, line, http_method, normalized),
-        kind=NodeKind.HTTP_CLIENT_CALL,
-        name=f"{http_method} {normalized}",
-        qualified_name=f"{ctx.repo}:{ctx.relative_path}:{line}:{http_method} {normalized}",
-        repo=ctx.repo,
-        path=ctx.relative_path,
-        language=ctx.language,
-        start_line=line,
-        extra={
-            "method": http_method,
-            "path": normalized,
-            "raw_url": url,
-            "client": client,
-        },
-    )
-    result.nodes.append(node)
-    result.edges.append(
-        Edge(src=file_id(ctx.repo, ctx.relative_path), dst=node.id, kind=EdgeKind.CONTAINS)
-    )
-    return node
-
-
-def _looks_like_http_target(url: str) -> bool:
-    value = url.strip()
-    if not value or value in {".", "/"}:
-        return False
-    if value.startswith(("http://", "https://", "/")):
-        return True
-    return "/" in value and " " not in value
-
-
-def _line_of(source: str, index: int) -> int:
-    return source[:index].count("\n") + 1
 
 
 def _extract_spring(ctx: FileContext, result: Extraction) -> None:
@@ -192,11 +117,11 @@ def _extract_spring(ctx: FileContext, result: Extraction) -> None:
         if method_match:
             method = method_match.group(1)
         full_path = join_http_paths(class_prefix, path)
-        line = _line_of(source, match.start())
+        line = line_of(source, match.start())
         if is_feign:
-            _add_client_call(result, ctx, method if method != "ANY" else "GET", full_path, line, "feign")
+            add_client_call(result, ctx, method if method != "ANY" else "GET", full_path, line, "feign")
         elif is_controller:
-            _add_endpoint(result, ctx, method, full_path, line, "spring")
+            add_endpoint(result, ctx, method, full_path, line, "spring")
     for match in REST_CALL.finditer(source):
         window = source[match.end() : match.end() + 240]
         url_match = STRING_URL.search(window)
@@ -213,12 +138,12 @@ def _extract_spring(ctx: FileContext, result: Extraction) -> None:
             "put": "PUT",
             "delete": "DELETE",
         }.get(verb, "GET")
-        _add_client_call(
+        add_client_call(
             result,
             ctx,
             method,
             url_match.group(1),
-            _line_of(source, match.start()),
+            line_of(source, match.start()),
             "spring-http",
         )
 
@@ -229,26 +154,26 @@ def _extract_python(ctx: FileContext, result: Extraction) -> None:
         verb = match.group("verb").lower()
         path = match.group("path")
         rest = match.group("rest") or ""
-        line = _line_of(source, match.start())
+        line = line_of(source, match.start())
         if verb in {"route", "api_route"}:
             methods_match = PY_FLASK_METHODS.search(rest)
             methods = ["GET"]
             if methods_match:
                 methods = re.findall(r"[A-Za-z]+", methods_match.group(1))
             for method in methods:
-                _add_endpoint(result, ctx, method, path, line, "flask")
+                add_endpoint(result, ctx, method, path, line, "flask")
         else:
             framework = "fastapi" if "fastapi" in source.lower() or "APIRouter" in source else "python"
-            _add_endpoint(result, ctx, verb, path, line, framework)
+            add_endpoint(result, ctx, verb, path, line, framework)
     for match in PY_CLIENT.finditer(source):
         verb = match.group("verb").upper()
         method = "GET" if verb == "REQUEST" else verb
-        _add_client_call(
+        add_client_call(
             result,
             ctx,
             method,
             match.group("url"),
-            _line_of(source, match.start()),
+            line_of(source, match.start()),
             "python-http",
         )
 
@@ -256,12 +181,12 @@ def _extract_python(ctx: FileContext, result: Extraction) -> None:
 def _extract_node(ctx: FileContext, result: Extraction) -> None:
     source = ctx.source
     for match in NODE_ROUTE.finditer(source):
-        _add_endpoint(
+        add_endpoint(
             result,
             ctx,
             match.group("verb"),
             match.group("path"),
-            _line_of(source, match.start()),
+            line_of(source, match.start()),
             "express",
         )
     controller = NEST_CONTROLLER.search(source)
@@ -269,12 +194,12 @@ def _extract_node(ctx: FileContext, result: Extraction) -> None:
     if controller or "@Get(" in source or "@Post(" in source:
         for match in NEST_MAPPING.finditer(source):
             path = match.group("path") or ""
-            _add_endpoint(
+            add_endpoint(
                 result,
                 ctx,
                 match.group("verb"),
                 join_http_paths(prefix, path),
-                _line_of(source, match.start()),
+                line_of(source, match.start()),
                 "nestjs",
             )
 
@@ -288,12 +213,12 @@ def _extract_js_clients(ctx: FileContext, result: Extraction) -> None:
         else:
             method = (match.group("verb") or "GET").upper()
             client = "axios"
-        _add_client_call(
+        add_client_call(
             result,
             ctx,
             method,
             match.group("url"),
-            _line_of(source, match.start()),
+            line_of(source, match.start()),
             client,
         )
     for match in JS_AXIOS_CONFIG.finditer(source):
@@ -303,12 +228,12 @@ def _extract_js_clients(ctx: FileContext, result: Extraction) -> None:
             continue
         method_match = JS_AXIOS_METHOD.search(body)
         method = method_match.group("method") if method_match else "GET"
-        _add_client_call(
+        add_client_call(
             result,
             ctx,
             method,
             url_match.group("url"),
-            _line_of(source, match.start()),
+            line_of(source, match.start()),
             "axios",
         )
 
@@ -316,33 +241,33 @@ def _extract_js_clients(ctx: FileContext, result: Extraction) -> None:
 def _extract_go(ctx: FileContext, result: Extraction) -> None:
     source = ctx.source
     for match in GO_HANDLE.finditer(source):
-        _add_endpoint(
+        add_endpoint(
             result,
             ctx,
             "ANY",
             match.group("path"),
-            _line_of(source, match.start()),
+            line_of(source, match.start()),
             "net/http",
         )
     framework = "gin" if "gin-gonic" in source or "gin." in source else "echo" if "labstack/echo" in source else "go"
     for match in GO_ROUTER.finditer(source):
-        _add_endpoint(
+        add_endpoint(
             result,
             ctx,
             match.group("verb"),
             match.group("path"),
-            _line_of(source, match.start()),
+            line_of(source, match.start()),
             framework,
         )
     for match in GO_CLIENT.finditer(source):
         verb = match.group("verb") or match.group("verb2") or "GET"
         method = "GET" if verb == "Do" else verb.upper()
-        _add_client_call(
+        add_client_call(
             result,
             ctx,
             method,
             match.group("url"),
-            _line_of(source, match.start()),
+            line_of(source, match.start()),
             "go-http",
         )
 
@@ -353,12 +278,12 @@ def _extract_csharp(ctx: FileContext, result: Extraction) -> None:
     prefix = route.group("path") if route else ""
     for match in CSHARP_HTTP.finditer(source):
         path = match.group("path") or ""
-        _add_endpoint(
+        add_endpoint(
             result,
             ctx,
             match.group("verb"),
             join_http_paths(prefix, path),
-            _line_of(source, match.start()),
+            line_of(source, match.start()),
             "aspnet",
         )
 
