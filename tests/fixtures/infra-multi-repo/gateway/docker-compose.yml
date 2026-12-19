@@ -1,0 +1,20 @@
+services:
+  gateway:
+    build: .
+    ports:
+      - "8088:8088"
+    environment:
+      ORDER_SERVICE_URL: http://order-service:8080
+      INVENTORY_URL: http://inventory-service:8081
+      ORDER_EVENTS_TOPIC: order-events
+    depends_on:
+      - order-service
+      - inventory-service
+  order-service:
+    image: order-service:local
+    ports:
+      - "8080:8080"
+  inventory-service:
+    image: inventory-service:local
+    ports:
+      - "8081:8081"

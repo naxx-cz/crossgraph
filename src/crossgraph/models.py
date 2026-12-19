@@ -23,6 +23,8 @@ class NodeKind(StrEnum):
     GRPC_SERVICE = "grpc_service"
     GRPC_METHOD = "grpc_method"
     GRAPHQL_OPERATION = "graphql_operation"
+    K8S_SERVICE = "k8s_service"
+    INFRA_SERVICE = "infra_service"
 
 
 class SymbolKind(StrEnum):
@@ -57,6 +59,9 @@ class EdgeKind(StrEnum):
     GRAPHQL_RESOLVES = "GRAPHQL_RESOLVES"
     GRAPHQL_CALLS = "GRAPHQL_CALLS"
     OPENAPI_DEFINES = "OPENAPI_DEFINES"
+    SQL_DEFINES = "SQL_DEFINES"
+    SQL_REFERENCES = "SQL_REFERENCES"
+    DEPENDS_ON = "DEPENDS_ON"
 
 
 INTRA_REPO_EDGES = frozenset(
@@ -90,6 +95,9 @@ BOUNDARY_EDGES = frozenset(
         EdgeKind.GRAPHQL_RESOLVES,
         EdgeKind.GRAPHQL_CALLS,
         EdgeKind.OPENAPI_DEFINES,
+        EdgeKind.SQL_DEFINES,
+        EdgeKind.SQL_REFERENCES,
+        EdgeKind.DEPENDS_ON,
     }
 )
 
@@ -105,6 +113,8 @@ SHARED_BOUNDARY_KINDS = frozenset(
         NodeKind.GRPC_SERVICE,
         NodeKind.GRPC_METHOD,
         NodeKind.GRAPHQL_OPERATION,
+        NodeKind.K8S_SERVICE,
+        NodeKind.INFRA_SERVICE,
     }
 )
 

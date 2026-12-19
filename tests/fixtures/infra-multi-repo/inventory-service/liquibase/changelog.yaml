@@ -1,0 +1,20 @@
+databaseChangeLog:
+  - changeSet:
+      id: yaml-1
+      author: inventory
+      changes:
+        - createTable:
+            tableName: inventory_reservations
+            columns:
+              - column:
+                  name: id
+                  type: bigint
+              - column:
+                  name: sku
+                  type: varchar(64)
+                  constraints:
+                    referencedTableName: inventory
+        - addForeignKeyConstraint:
+            baseTableName: inventory_reservations
+            referencedTableName: inventory
+            constraintName: fk_inventory_reservations_sku

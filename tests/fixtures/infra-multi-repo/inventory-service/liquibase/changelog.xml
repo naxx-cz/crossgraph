@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+  <changeSet id="1" author="inventory">
+    <createTable tableName="inventory">
+      <column name="sku" type="varchar(64)">
+        <constraints primaryKey="true"/>
+      </column>
+      <column name="qty" type="int"/>
+    </createTable>
+    <createTable tableName="inventory_audit">
+      <column name="id" type="bigint"/>
+      <column name="sku" type="varchar(64)"/>
+    </createTable>
+    <addForeignKeyConstraint
+        baseTableName="inventory_audit"
+        referencedTableName="inventory"
+        baseColumnNames="sku"
+        referencedColumnNames="sku"
+        constraintName="fk_inventory_audit_sku"/>
+    <addColumn tableName="inventory">
+      <column name="warehouse" type="varchar(64)"/>
+    </addColumn>
+  </changeSet>
+  <changeSet id="2" author="inventory">
+    <sql>
+      CREATE TABLE inventory_locks (
+        sku VARCHAR(64) PRIMARY KEY,
+        owner VARCHAR(64) NOT NULL
+      );
+    </sql>
+  </changeSet>
+</databaseChangeLog>

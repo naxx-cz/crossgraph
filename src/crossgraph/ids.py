@@ -90,6 +90,25 @@ def graphql_operation_id(operation_type: str, field_name: str) -> str:
     return f"graphql_operation:{kind}.{field_name.strip()}"
 
 
+def k8s_service_id(name: str) -> str:
+    return f"k8s_service:{normalize_service_name(name)}"
+
+
+def infra_service_id(name: str) -> str:
+    return f"infra_service:{normalize_service_name(name)}"
+
+
+def normalize_service_name(name: str) -> str:
+    cleaned = name.strip().strip("'\"").lower().replace("_", "-")
+    if "://" in cleaned:
+        cleaned = cleaned.split("://", 1)[1]
+    cleaned = cleaned.split("/", 1)[0]
+    cleaned = cleaned.split(":", 1)[0]
+    if ".svc" in cleaned:
+        cleaned = cleaned.split(".svc", 1)[0].split(".")[0]
+    return slug(cleaned) or "unnamed"
+
+
 def normalize_table_name(table: str) -> str:
     cleaned = table.strip().strip('`"[]')
     cleaned = cleaned.replace('"', "").replace("`", "").replace("[", "").replace("]", "")
