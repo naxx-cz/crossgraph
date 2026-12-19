@@ -1,4 +1,4 @@
-"""Deterministic cross-repo linker for HTTP, SQL, Kafka, and RabbitMQ."""
+"""Deterministic cross-repo linker for HTTP, SQL, Kafka, RabbitMQ, NATS, SQS, and SNS."""
 
 from __future__ import annotations
 

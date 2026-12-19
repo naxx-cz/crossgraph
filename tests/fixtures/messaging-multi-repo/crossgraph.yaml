@@ -1,0 +1,14 @@
+name: messaging-multi-repo
+repos:
+  - name: streams-java
+    path: ./streams-java
+  - name: python-inventory
+    path: ./python-inventory
+  - name: go-fulfillment
+    path: ./go-fulfillment
+  - name: node-gateway
+    path: ./node-gateway
+  - name: contracts
+    path: ./contracts
+database:
+  url: sqlite:///./.crossgraph/graph.db

@@ -1,0 +1,33 @@
+asyncapi: 2.6.0
+info:
+  title: Commerce Contracts
+  version: 1.0.0
+servers:
+  kafka:
+    url: kafka:9092
+    protocol: kafka
+channels:
+  order-events:
+    subscribe:
+      message:
+        payload:
+          type: object
+  inventory-events:
+    publish:
+      message:
+        payload:
+          type: object
+  orders-queue:
+    bindings:
+      sqs: {}
+    subscribe:
+      message:
+        payload:
+          type: object
+  orders-topic:
+    bindings:
+      sns: {}
+    publish:
+      message:
+        payload:
+          type: object

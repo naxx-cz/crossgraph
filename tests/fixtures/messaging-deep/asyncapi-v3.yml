@@ -1,0 +1,20 @@
+asyncapi: 3.0.0
+info:
+  title: Order Subjects
+  version: 1.0.0
+servers:
+  production:
+    host: nats:4222
+    protocol: nats
+channels:
+  ordersCreated:
+    address: orders.created
+operations:
+  publishOrder:
+    action: send
+    channel:
+      $ref: "#/channels/ordersCreated"
+  consumeOrder:
+    action: receive
+    channel:
+      $ref: "#/channels/ordersCreated"

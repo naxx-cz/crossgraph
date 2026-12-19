@@ -1,0 +1,13 @@
+{
+  "asyncapi": "2.6.0",
+  "info": { "title": "Orders Queue", "version": "1.0.0" },
+  "servers": {
+    "production": { "url": "sqs.us-east-1.amazonaws.com", "protocol": "sqs" }
+  },
+  "channels": {
+    "orders-queue": {
+      "publish": { "message": { "payload": { "type": "object" } } },
+      "subscribe": { "message": { "payload": { "type": "object" } } }
+    }
+  }
+}

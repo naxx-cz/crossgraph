@@ -1,0 +1,13 @@
+spring:
+  cloud:
+    stream:
+      default-binder: kafka
+      bindings:
+        orderEvents-out-0:
+          destination: order-events
+        orderEvents-in-0:
+          destination: order-events
+          group: inventory
+        notify-out-0:
+          destination: orders.notify
+          binder: rabbit

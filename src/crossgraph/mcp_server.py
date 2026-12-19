@@ -17,7 +17,8 @@ mcp = FastMCP(
     instructions=(
         "CrossGraph is a multi-repo code and system graph. Use list_repos, "
         "search_symbols, get_symbol_context, list_boundaries, trace_cross_repo, "
-        "and blast_radius to explore services, HTTP APIs, databases, and messaging."
+        "and blast_radius to explore services, HTTP APIs, databases, Kafka, RabbitMQ, "
+        "NATS, SQS, and SNS."
     ),
 )
 
@@ -82,19 +83,19 @@ def get_symbol_context(name_or_id: str) -> dict[str, Any]:
 
 @mcp.tool
 def list_boundaries(kind: str | None = None) -> list[dict[str, Any]]:
-    """List HTTP, SQL, Kafka, and RabbitMQ boundary nodes and their edges."""
+    """List HTTP, SQL, Kafka, RabbitMQ, NATS, SQS, and SNS boundary nodes and their edges."""
     return get_queries().list_boundaries(kind=kind)
 
 
 @mcp.tool
 def trace_cross_repo(name_or_id: str, depth: int = 6) -> dict[str, Any]:
-    """Trace deterministic cross-repo hops from a symbol, endpoint, table, or topic."""
+    """Trace deterministic cross-repo hops from a symbol, endpoint, table, topic, subject, or queue."""
     return get_queries().trace_cross_repo(name_or_id, depth=depth)
 
 
 @mcp.tool
 def blast_radius(name_or_id: str, depth: int = 5) -> dict[str, Any]:
-    """Compute the cross-repo blast radius of a symbol, endpoint, table, topic, or queue."""
+    """Compute the cross-repo blast radius of a symbol, endpoint, table, topic, subject, or queue."""
     return get_queries().blast_radius(name_or_id, depth=depth)
 
 
