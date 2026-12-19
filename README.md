@@ -2,23 +2,23 @@
 
 CrossGraph is an open-source multi-repo code and system graph engine with an MCP server for AI coding agents and Kubernetes agent harnesses.
 
-It indexes many repositories into one graph: source symbols, HTTP APIs, OpenAPI / Swagger contracts, SQL tables, Kafka topics, RabbitMQ queues/exchanges, NATS subjects, AWS SQS/SNS destinations, gRPC methods, and GraphQL operations. Agents can then search, trace cross-repo calls, and compute blast radius before changing code.
+It indexes many repositories into one graph: source symbols, HTTP APIs, OpenAPI / Swagger contracts, SQL tables, schema migrations, Kafka topics, RabbitMQ queues/exchanges, NATS subjects, AWS SQS/SNS destinations, gRPC methods, GraphQL operations, and Kubernetes / Helm / Compose service wiring. Agents can then search, trace cross-repo calls, and compute blast radius before changing code.
 
 ## Architecture
 
 1. **Scan** reads `crossgraph.yaml` (or discovers git repos in a workspace) and walks each repository.
-2. **Extract** uses tree-sitter language plugins plus framework, SQL (`sqlglot`), messaging, gRPC / Protobuf, GraphQL, OpenAPI / Swagger, Node.js / frontend HTTP, and Python / Go / .NET backend extractors.
-3. **Link** deterministically connects HTTP clients to endpoints, OpenAPI contracts to matching servers, SQL readers/writers to shared tables, Kafka/RabbitMQ/NATS/SQS/SNS producers to consumers, and gRPC / GraphQL callers to shared methods and operations.
+2. **Extract** uses tree-sitter language plugins plus framework, SQL (`sqlglot`), messaging, gRPC / Protobuf, GraphQL, OpenAPI / Swagger, Node.js / frontend HTTP, Python / Go / .NET backend, schema-migration, and infrastructure extractors.
+3. **Link** deterministically connects HTTP clients to endpoints, OpenAPI contracts to matching servers, SQL readers/writers to shared tables, Kafka/RabbitMQ/NATS/SQS/SNS producers to consumers, gRPC / GraphQL callers to shared methods and operations, and env-var HTTP clients to the service named by Kubernetes, Helm, Compose, or properties.
 4. **Store** persists the graph in SQLite (default, WAL + FTS5) or PostgreSQL.
 5. **Serve** exposes CLI commands and MCP tools over stdio or Streamable HTTP.
 
 ### Graph model
 
-**Nodes:** `repository`, `file`, `symbol` (`class`, `interface`, `function`, `method`), `http_endpoint`, `http_client_call`, `db_table`, `kafka_topic`, `rabbitmq_queue`, `rabbitmq_exchange`, `nats_subject`, `sqs_queue`, `sns_topic`, `grpc_service`, `grpc_method`, `graphql_operation`.
+**Nodes:** `repository`, `file`, `symbol` (`class`, `interface`, `function`, `method`), `http_endpoint`, `http_client_call`, `db_table`, `kafka_topic`, `rabbitmq_queue`, `rabbitmq_exchange`, `nats_subject`, `sqs_queue`, `sns_topic`, `grpc_service`, `grpc_method`, `graphql_operation`, `k8s_service`, `infra_service`.
 
 **Intra-repo edges:** `CONTAINS`, `DEFINES`, `CALLS`, `IMPORTS`, `INHERITS`.
 
-**Cross-repo edges:** `HTTP_CALLS`, `SQL_READS`, `SQL_WRITES`, `KAFKA_PRODUCES`, `KAFKA_CONSUMES`, `RABBITMQ_PUBLISHES`, `RABBITMQ_CONSUMES`, `NATS_PUBLISHES`, `NATS_CONSUMES`, `SQS_SENDS`, `SQS_CONSUMES`, `SNS_PUBLISHES`, `GRPC_DEFINES`, `GRPC_IMPLEMENTS`, `GRPC_CALLS`, `GRAPHQL_DEFINES`, `GRAPHQL_RESOLVES`, `GRAPHQL_CALLS`, `OPENAPI_DEFINES`.
+**Cross-repo edges:** `HTTP_CALLS`, `SQL_READS`, `SQL_WRITES`, `SQL_DEFINES`, `SQL_REFERENCES`, `KAFKA_PRODUCES`, `KAFKA_CONSUMES`, `RABBITMQ_PUBLISHES`, `RABBITMQ_CONSUMES`, `NATS_PUBLISHES`, `NATS_CONSUMES`, `SQS_SENDS`, `SQS_CONSUMES`, `SNS_PUBLISHES`, `GRPC_DEFINES`, `GRPC_IMPLEMENTS`, `GRPC_CALLS`, `GRAPHQL_DEFINES`, `GRAPHQL_RESOLVES`, `GRAPHQL_CALLS`, `OPENAPI_DEFINES`, `DEPENDS_ON`.
 
 Language grammars are loaded optionally. If a grammar package is missing, CrossGraph skips that language and continues.
 
@@ -120,6 +120,22 @@ OpenAPI extractors live in `src/crossgraph/extract/openapi.py`. Node.js and fron
 
 Python, Go, and .NET extractors live under `src/crossgraph/extract/backends/` and reuse the shared HTTP path helpers plus `sqlglot` SQL snippet parsing. `tree-sitter-c-sharp` stays optional: when the grammar is missing, CrossGraph falls back to regex symbol extraction for `.cs` files and still runs the ASP.NET / EF / messaging extractors. Celery task names and MassTransit message types are emitted as RabbitMQ queue boundaries so producers and consumers can meet across repositories.
 
+### Database migrations, schema ORMs, and infrastructure wiring
+
+| Stack | Files | What is extracted | Graph nodes / edges |
+| --- | --- | --- | --- |
+| Flyway | `V*__*.sql`, `R__*.sql`, `U*__*.sql` | `CREATE TABLE`, `ALTER TABLE`, `DROP TABLE`, `REFERENCES` foreign keys | `db_table`, `SQL_DEFINES`, `SQL_WRITES`, `SQL_REFERENCES` |
+| Liquibase XML | `*.xml` with `<databaseChangeLog>` | `<createTable>`, `<addColumn>`, `<dropTable>`, `<addForeignKeyConstraint>`, inline `<sql>` via `sqlglot` | `db_table`, `SQL_DEFINES`, `SQL_REFERENCES` |
+| Liquibase YAML / SQL | `databaseChangeLog:` YAML, formatted SQL changelogs | Same change types as XML, including nested column foreign keys | `db_table`, `SQL_DEFINES`, `SQL_REFERENCES` |
+| Prisma | `schema.prisma` | `model` + `@@map("table")`, `@relation` and model-typed fields | `db_table`, `SQL_DEFINES`, `SQL_REFERENCES` |
+| TypeORM | JS, TS | `@Entity("table_name")` / `@Entity({ name: "table_name" })` | `db_table` |
+| Drizzle | JS, TS | `pgTable` / `mysqlTable` / `sqliteTable`, `.references(() => other.col)` | `db_table`, `SQL_REFERENCES` |
+| Kubernetes | `Deployment`, `StatefulSet`, `CronJob`, `Job`, `Service`, `Ingress`, `ConfigMap` | Service names, ports, Ingress `path` → `service.name`, container `env` / ConfigMap URLs, Kafka topics, RabbitMQ queues, database URLs | `k8s_service`, `DEPENDS_ON` |
+| Helm | `Chart.yaml`, `values.yaml`, `values-*.yaml` | App names, service URLs, topic / queue names | `infra_service`, `DEPENDS_ON` |
+| Docker Compose | `docker-compose*.yml`, `compose*.yml` | `services`, `depends_on`, `ports`, `environment` service URLs | `infra_service`, `DEPENDS_ON` |
+
+Migration extractors live in `src/crossgraph/extract/migrations.py`. Kubernetes, Helm, Compose, and properties wiring live in `src/crossgraph/extract/infra.py`. When an HTTP client uses a host, env var, or config key such as `ORDER_SERVICE_URL`, `services.order.url`, or `${ORDER_API}`, the linker resolves that key through K8s / Helm / Compose / properties maps and prefers the matching target repository even if several services expose the same path.
+
 ## Quickstart
 
 Requires Python 3.12+ and [uv](https://docs.astral.sh/uv/).
@@ -152,7 +168,7 @@ uv run crossgraph search OrderController
 uv run crossgraph impact orders
 ```
 
-Ready-made fixtures live in `tests/fixtures/multi-repo`, `tests/fixtures/jvm-multi-repo`, `tests/fixtures/messaging-multi-repo`, `tests/fixtures/rpc-multi-repo`, `tests/fixtures/web-multi-repo`, and `tests/fixtures/backends-multi-repo`.
+Ready-made fixtures live in `tests/fixtures/multi-repo`, `tests/fixtures/jvm-multi-repo`, `tests/fixtures/messaging-multi-repo`, `tests/fixtures/rpc-multi-repo`, `tests/fixtures/web-multi-repo`, `tests/fixtures/backends-multi-repo`, and `tests/fixtures/infra-multi-repo`.
 
 ```bash
 uv run crossgraph scan --config tests/fixtures/multi-repo/crossgraph.yaml --workspace tests/fixtures/multi-repo
@@ -195,7 +211,7 @@ The MCP endpoint is `http://<host>:8000/mcp`. Health checks are available at `/h
 | `list_repos` | Indexed repositories and counts |
 | `search_symbols` | Search symbols and related nodes |
 | `get_symbol_context` | Node, file, neighbors, and edges |
-| `list_boundaries` | HTTP, OpenAPI, SQL, Kafka, RabbitMQ, NATS, SQS, SNS, gRPC, and GraphQL boundaries |
+| `list_boundaries` | HTTP, OpenAPI, SQL, Kafka, RabbitMQ, NATS, SQS, SNS, gRPC, GraphQL, Kubernetes, and infra service boundaries |
 | `trace_cross_repo` | Cross-repo hops from a node |
 | `blast_radius` | Downstream/upstream impact across repos |
 

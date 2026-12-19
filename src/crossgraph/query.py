@@ -21,6 +21,8 @@ BOUNDARY_NODE_KINDS = {
     NodeKind.GRPC_SERVICE,
     NodeKind.GRPC_METHOD,
     NodeKind.GRAPHQL_OPERATION,
+    NodeKind.K8S_SERVICE,
+    NodeKind.INFRA_SERVICE,
 }
 
 
@@ -145,6 +147,8 @@ class QueryService:
                 NodeKind.GRPC_SERVICE,
                 NodeKind.GRPC_METHOD,
                 NodeKind.GRAPHQL_OPERATION,
+                NodeKind.K8S_SERVICE,
+                NodeKind.INFRA_SERVICE,
             }:
                 by_repo["_shared"].append(node.to_dict())
         return {
@@ -177,6 +181,8 @@ class QueryService:
             NodeKind.GRPC_SERVICE: 1,
             NodeKind.GRPC_METHOD: 1,
             NodeKind.GRAPHQL_OPERATION: 1,
+            NodeKind.K8S_SERVICE: 1,
+            NodeKind.INFRA_SERVICE: 1,
             NodeKind.HTTP_CLIENT_CALL: 2,
             NodeKind.FILE: 3,
             NodeKind.REPOSITORY: 4,

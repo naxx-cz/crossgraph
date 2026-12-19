@@ -1,0 +1,27 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: order-service
+  labels:
+    app: order-service
+spec:
+  selector:
+    matchLabels:
+      app: order-service
+  template:
+    metadata:
+      labels:
+        app: order-service
+    spec:
+      containers:
+        - name: order-service
+          image: order-service:local
+          ports:
+            - containerPort: 8080
+          env:
+            - name: INVENTORY_URL
+              value: http://inventory-service.prod.svc.cluster.local
+            - name: ORDER_EVENTS_TOPIC
+              value: order-events
+            - name: DATABASE_URL
+              value: postgres://orders:orders@postgres:5432/orders

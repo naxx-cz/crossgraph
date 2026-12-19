@@ -80,6 +80,60 @@ def _extract_sql_text(
                         extra={"statement": "CREATE TABLE", "line": line},
                     )
                 )
+                result.edges.append(
+                    Edge(
+                        src=owner_id,
+                        dst=node.id,
+                        kind=EdgeKind.SQL_DEFINES,
+                        extra={"statement": "CREATE TABLE", "line": line},
+                    )
+                )
+                _emit_fk_references(result, ctx, statement, table, line)
+            continue
+        if isinstance(statement, exp.Alter):
+            table = _table_name(statement.this)
+            if table:
+                node = _table_node(table, ctx, line)
+                result.nodes.append(node)
+                result.edges.append(
+                    Edge(
+                        src=owner_id,
+                        dst=node.id,
+                        kind=EdgeKind.SQL_WRITES,
+                        extra={"statement": "ALTER TABLE", "line": line},
+                    )
+                )
+                result.edges.append(
+                    Edge(
+                        src=owner_id,
+                        dst=node.id,
+                        kind=EdgeKind.SQL_DEFINES,
+                        extra={"statement": "ALTER TABLE", "line": line},
+                    )
+                )
+                _emit_fk_references(result, ctx, statement, table, line)
+            continue
+        if isinstance(statement, exp.Drop) and str(statement.args.get("kind", "")).upper() == "TABLE":
+            table = _drop_table_name(statement)
+            if table:
+                node = _table_node(table, ctx, line)
+                result.nodes.append(node)
+                result.edges.append(
+                    Edge(
+                        src=owner_id,
+                        dst=node.id,
+                        kind=EdgeKind.SQL_WRITES,
+                        extra={"statement": "DROP TABLE", "line": line},
+                    )
+                )
+                result.edges.append(
+                    Edge(
+                        src=owner_id,
+                        dst=node.id,
+                        kind=EdgeKind.SQL_DEFINES,
+                        extra={"statement": "DROP TABLE", "line": line},
+                    )
+                )
             continue
         reads, writes = _tables_for_statement(statement)
         for table in reads:
@@ -154,6 +208,51 @@ def _table_name(node: Any) -> str | None:
     if isinstance(name, str) and name:
         return normalize_table_name(name)
     return None
+
+
+def _drop_table_name(statement: Any) -> str | None:
+    table = _table_name(statement.this)
+    if table:
+        return table
+    for node in statement.find_all(exp.Table):
+        name = _table_name(node)
+        if name:
+            return name
+    return None
+
+
+def _emit_fk_references(
+    result: Extraction,
+    ctx: FileContext,
+    statement: Any,
+    owner_table: str,
+    line: int,
+) -> None:
+    owner = _table_node(owner_table, ctx, line)
+    result.nodes.append(owner)
+    seen: set[str] = set()
+    for ref in statement.find_all(exp.Reference):
+        target = _reference_table(ref)
+        if not target or target == owner_table or target in seen:
+            continue
+        seen.add(target)
+        target_node = _table_node(target, ctx, line)
+        result.nodes.append(target_node)
+        result.edges.append(
+            Edge(
+                src=owner.id,
+                dst=target_node.id,
+                kind=EdgeKind.SQL_REFERENCES,
+                extra={"line": line, "from_table": owner_table, "to_table": target},
+            )
+        )
+
+
+def _reference_table(ref: Any) -> str | None:
+    this = getattr(ref, "this", None)
+    if isinstance(this, exp.Schema):
+        return _table_name(this.this)
+    return _table_name(this)
 
 
 def _table_node(table: str, ctx: FileContext, line: int) -> Node:

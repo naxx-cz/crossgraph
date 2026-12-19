@@ -1,0 +1,7 @@
+replicaCount: 1
+service:
+  name: order-service
+  port: 8080
+env:
+  INVENTORY_URL: http://inventory-service:8081
+  ORDER_EVENTS_TOPIC: order-events

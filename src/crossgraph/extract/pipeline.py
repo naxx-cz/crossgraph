@@ -8,11 +8,13 @@ from crossgraph.config import IGNORE_DIR_NAMES, RepoConfig
 from crossgraph.extract.backends import extract_backends
 from crossgraph.extract.base import Extraction, FileContext
 from crossgraph.extract.http import extract_http
+from crossgraph.extract.infra import extract_infra, is_infra_file
 from crossgraph.extract.jpa import extract_orm_tables
 from crossgraph.extract.jvm.messaging import extract_jvm_messaging
 from crossgraph.extract.jvm.sql import extract_jvm_sql
 from crossgraph.extract.languages import extract_language, language_for_path
 from crossgraph.extract.messaging import extract_deep_messaging, extract_messaging
+from crossgraph.extract.migrations import extract_migrations, is_migration_file
 from crossgraph.extract.openapi import extract_openapi, is_openapi_config
 from crossgraph.extract.rpc import extract_rpc
 from crossgraph.extract.sql import extract_sql
@@ -44,6 +46,8 @@ TEXT_SUFFIXES = {
     ".graphql",
     ".gql",
     ".graphqls",
+    ".xml",
+    ".prisma",
 }
 
 MESSAGING_CONFIG_NAMES = {
@@ -70,6 +74,8 @@ def extract_file(ctx: FileContext) -> Extraction:
     result.extend(extract_openapi(ctx))
     result.extend(extract_web(ctx))
     result.extend(extract_backends(ctx))
+    result.extend(extract_migrations(ctx))
+    result.extend(extract_infra(ctx))
     return result
 
 
@@ -95,9 +101,12 @@ def extract_repository(repo: RepoConfig, graph: Graph, ignore: list[str] | None 
         if (
             language is None
             and suffix != ".sql"
-            and suffix not in {".proto", ".graphql", ".gql", ".graphqls"}
+            and suffix not in {".proto", ".graphql", ".gql", ".graphqls", ".xml", ".prisma"}
             and not _is_messaging_config(path)
             and not is_openapi_config(path.name)
+            and not is_infra_file(path.name, relative)
+            and not is_migration_file(path.name, relative)
+            and suffix not in {".yml", ".yaml", ".properties"}
         ):
             continue
         try:
@@ -122,6 +131,12 @@ def extract_repository(repo: RepoConfig, graph: Graph, ignore: list[str] | None 
                 if suffix == ".proto"
                 else "graphql"
                 if suffix in {".graphql", ".gql", ".graphqls"}
+                else "prisma"
+                if suffix == ".prisma"
+                else "xml"
+                if suffix == ".xml"
+                else "yaml"
+                if suffix in {".yml", ".yaml"}
                 else None
             ),
         )
@@ -151,12 +166,11 @@ def _iter_files(root: Path, ignore_names: set[str]) -> list[Path]:
         if any(part in ignore_names for part in path.parts):
             continue
         suffix = path.suffix.lower()
-        if suffix in TEXT_SUFFIXES and (
-            suffix not in {".yml", ".yaml", ".properties", ".json"}
-            or _is_messaging_config(path)
-            or is_openapi_config(path.name)
-        ):
-            files.append(path)
+        if suffix not in TEXT_SUFFIXES:
+            continue
+        if suffix == ".json" and not (_is_messaging_config(path) or is_openapi_config(path.name)):
+            continue
+        files.append(path)
     return files
 
 

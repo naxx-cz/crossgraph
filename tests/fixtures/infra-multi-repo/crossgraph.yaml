@@ -1,0 +1,12 @@
+name: infra-wiring
+repos:
+  - name: gateway
+    path: ./gateway
+  - name: order-service
+    path: ./order-service
+  - name: inventory-service
+    path: ./inventory-service
+  - name: catalog-service
+    path: ./catalog-service
+database:
+  url: sqlite:///./.crossgraph/graph.db

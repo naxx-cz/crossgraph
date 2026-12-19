@@ -1,11 +1,13 @@
-"""Deterministic cross-repo linker for HTTP, SQL, messaging, gRPC, GraphQL, and OpenAPI."""
+"""Deterministic cross-repo linker for HTTP, SQL, messaging, gRPC, GraphQL, OpenAPI, and infra."""
 
 from __future__ import annotations
 
 from collections import defaultdict
 
+from crossgraph.extract.http_emit import http_target_hints
+from crossgraph.extract.infra import service_from_value
 from crossgraph.http_paths import methods_match, paths_match
-from crossgraph.ids import rabbitmq_queue_id
+from crossgraph.ids import normalize_service_name, rabbitmq_queue_id, repo_id
 from crossgraph.models import Edge, EdgeKind, Graph, Node, NodeKind, SymbolKind
 
 
@@ -15,6 +17,7 @@ def link_graph(graph: Graph) -> Graph:
     _link_openapi(graph)
     _link_rabbitmq(graph)
     _link_grpc(graph)
+    _link_infra(graph)
     return graph
 
 
@@ -40,9 +43,11 @@ def _resolve_inherits(graph: Graph) -> None:
 def _link_http(graph: Graph) -> None:
     endpoints = [node for node in graph.nodes.values() if node.kind == NodeKind.HTTP_ENDPOINT]
     calls = [node for node in graph.nodes.values() if node.kind == NodeKind.HTTP_CLIENT_CALL]
+    resolver = _InfraResolver(graph)
     for call in calls:
         call_method = str(call.extra.get("method") or "GET")
         call_path = str(call.extra.get("path") or call.name)
+        target_repos = resolver.repos_for_call(call)
         for endpoint in endpoints:
             if (
                 call.repo
@@ -52,6 +57,8 @@ def _link_http(graph: Graph) -> None:
             ):
                 # Skip linking a controller mapping to extracted client noise in the same file.
                 continue
+            if target_repos and endpoint.repo and endpoint.repo not in target_repos:
+                continue
             endpoint_method = str(endpoint.extra.get("method") or "GET")
             endpoint_path = str(endpoint.extra.get("path") or "")
             if methods_match(call_method, endpoint_method) and paths_match(call_path, endpoint_path):
@@ -60,6 +67,12 @@ def _link_http(graph: Graph) -> None:
                     "server_repo": endpoint.repo,
                     "path": endpoint_path,
                 }
+                if target_repos:
+                    extra["resolved_via"] = "infra"
+                    if call.extra.get("config_key"):
+                        extra["config_key"] = call.extra.get("config_key")
+                    if call.extra.get("target_service"):
+                        extra["target_service"] = call.extra.get("target_service")
                 graph.add_edge(
                     Edge(
                         src=call.id,
@@ -193,6 +206,126 @@ def _alias_grpc_kind(graph: Graph, kind: NodeKind, group_key: str) -> None:
         canonical = packaged[0]
         for node in unpackaged:
             _rewrite_node(graph, node, canonical)
+
+
+def _link_infra(graph: Graph) -> None:
+    repos = {
+        normalize_service_name(node.name): node
+        for node in graph.nodes.values()
+        if node.kind == NodeKind.REPOSITORY
+    }
+    services = [
+        node
+        for node in graph.nodes.values()
+        if node.kind in {NodeKind.K8S_SERVICE, NodeKind.INFRA_SERVICE}
+    ]
+    for service in services:
+        repo_node = repos.get(normalize_service_name(service.name))
+        if repo_node is None and service.repo:
+            repo_node = graph.nodes.get(repo_id(service.repo))
+        if repo_node is None:
+            continue
+        graph.add_edge(
+            Edge(
+                src=service.id,
+                dst=repo_node.id,
+                kind=EdgeKind.DEPENDS_ON,
+                extra={"linked": True, "service": service.name, "repo": repo_node.name},
+            )
+        )
+
+
+class _InfraResolver:
+    def __init__(self, graph: Graph) -> None:
+        self.graph = graph
+        self.repo_aliases: dict[str, set[str]] = defaultdict(set)
+        self.config_to_services: dict[str, set[str]] = defaultdict(set)
+        self._index()
+
+    def repos_for_call(self, call: Node) -> set[str] | None:
+        hints = dict(call.extra)
+        raw_url = str(call.extra.get("raw_url") or "")
+        hints.update(http_target_hints(raw_url))
+        services: set[str] = set()
+        host = str(hints.get("target_service") or hints.get("target_host") or "")
+        if host:
+            services.add(normalize_service_name(host))
+        config_key = str(hints.get("config_key") or "")
+        if config_key:
+            services.update(self._services_for_key(config_key, caller_repo=call.repo))
+        if not services:
+            return None
+        repos: set[str] = set()
+        for service in services:
+            repos.update(self.repo_aliases.get(service, set()))
+            repos.update(self.repo_aliases.get(normalize_service_name(service), set()))
+        return repos or None
+
+    def _services_for_key(self, key: str, caller_repo: str | None = None) -> set[str]:
+        found: set[str] = set()
+        candidates = {
+            key,
+            key.lower(),
+            key.upper(),
+            key.replace(".", "_"),
+            key.replace("_", "."),
+        }
+        if "." in key:
+            candidates.add(key.split(".")[-1])
+        scoped: set[str] = set()
+        for candidate in candidates:
+            if caller_repo:
+                scoped.update(self.config_to_services.get(f"{caller_repo}::{candidate}", set()))
+                scoped.update(self.config_to_services.get(f"{caller_repo}::{candidate.lower()}", set()))
+            found.update(self.config_to_services.get(candidate, set()))
+            found.update(self.config_to_services.get(candidate.lower(), set()))
+            found.update(self.config_to_services.get(candidate.upper(), set()))
+        return scoped or found
+
+    def _bind_key(self, key: str, service: str, owner: str) -> None:
+        for candidate in {key, key.lower(), key.upper()}:
+            self.config_to_services[candidate].add(service)
+            if owner:
+                self.config_to_services[f"{owner}::{candidate}"].add(service)
+        if "." in key:
+            leaf = key.split(".")[-1]
+            if leaf.lower() not in {"url", "uri", "host", "endpoint"}:
+                self.config_to_services[leaf].add(service)
+                self.config_to_services[leaf.lower()].add(service)
+
+    def _index(self) -> None:
+        for node in self.graph.nodes.values():
+            if node.kind == NodeKind.REPOSITORY:
+                alias = normalize_service_name(node.name)
+                self.repo_aliases[alias].add(node.name)
+            if node.kind in {NodeKind.K8S_SERVICE, NodeKind.INFRA_SERVICE}:
+                alias = normalize_service_name(node.name)
+                if node.repo and _owns_service_identity(node):
+                    self.repo_aliases[alias].add(node.repo)
+                config = node.extra.get("config") or {}
+                owner = node.repo or ""
+                if isinstance(config, dict):
+                    for key, value in config.items():
+                        service = service_from_value(str(value))
+                        if not service:
+                            continue
+                        self._bind_key(str(key), service, owner)
+
+
+def _owns_service_identity(node: Node) -> bool:
+    if not node.repo:
+        return False
+    if normalize_service_name(node.repo) == normalize_service_name(node.name):
+        return True
+    source = str(node.extra.get("source") or "")
+    kind = str(node.extra.get("k8s_kind") or "")
+    return source in {"helm", "properties", "config"} or kind in {
+        "Deployment",
+        "StatefulSet",
+        "CronJob",
+        "Job",
+        "Service",
+    }
 
 
 def _rewrite_node(graph: Graph, old: Node, canonical: Node) -> None:
