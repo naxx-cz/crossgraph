@@ -1,0 +1,110 @@
+"""Per-file and per-repository extraction pipeline."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from crossgraph.config import IGNORE_DIR_NAMES, RepoConfig
+from crossgraph.extract.base import Extraction, FileContext
+from crossgraph.extract.http import extract_http
+from crossgraph.extract.jpa import extract_orm_tables
+from crossgraph.extract.languages import extract_language, language_for_path
+from crossgraph.extract.messaging import extract_messaging
+from crossgraph.extract.sql import extract_sql
+from crossgraph.ids import file_id, repo_id
+from crossgraph.models import Edge, EdgeKind, Graph, Node, NodeKind
+
+MAX_FILE_BYTES = 1_000_000
+TEXT_SUFFIXES = {
+    ".py",
+    ".pyi",
+    ".js",
+    ".jsx",
+    ".mjs",
+    ".cjs",
+    ".ts",
+    ".tsx",
+    ".java",
+    ".go",
+    ".cs",
+    ".kt",
+    ".kts",
+    ".sql",
+}
+
+
+def extract_file(ctx: FileContext) -> Extraction:
+    result = Extraction()
+    result.extend(extract_language(ctx))
+    result.extend(extract_http(ctx))
+    result.extend(extract_sql(ctx))
+    result.extend(extract_messaging(ctx))
+    result.extend(extract_orm_tables(ctx))
+    return result
+
+
+def extract_repository(repo: RepoConfig, graph: Graph, ignore: list[str] | None = None) -> None:
+    repo_node = Node(
+        id=repo_id(repo.name),
+        kind=NodeKind.REPOSITORY,
+        name=repo.name,
+        qualified_name=repo.name,
+        repo=repo.name,
+        path=str(repo.path),
+        extra={"root": str(repo.path)},
+    )
+    graph.add_node(repo_node)
+    ignore_names = set(IGNORE_DIR_NAMES)
+    ignore_names.update(ignore or [])
+    if not repo.path.exists():
+        return
+    for path in _iter_files(repo.path, ignore_names):
+        relative = path.relative_to(repo.path).as_posix()
+        language = language_for_path(relative)
+        suffix = path.suffix.lower()
+        if language is None and suffix != ".sql":
+            continue
+        try:
+            data = path.read_bytes()
+        except OSError:
+            continue
+        if len(data) > MAX_FILE_BYTES or b"\x00" in data:
+            continue
+        source = data.decode("utf-8", errors="replace")
+        file_node = Node(
+            id=file_id(repo.name, relative),
+            kind=NodeKind.FILE,
+            name=path.name,
+            qualified_name=f"{repo.name}:{relative}",
+            repo=repo.name,
+            path=relative,
+            language=language or ("sql" if suffix == ".sql" else None),
+        )
+        graph.add_node(file_node)
+        graph.add_edge(Edge(src=repo_node.id, dst=file_node.id, kind=EdgeKind.CONTAINS))
+        ctx = FileContext(
+            repo=repo.name,
+            repo_root=repo.path,
+            path=path,
+            relative_path=relative,
+            language=language,
+            source=source,
+            source_bytes=data,
+        )
+        extraction = extract_file(ctx)
+        for node in extraction.nodes:
+            graph.add_node(node)
+        for edge in extraction.edges:
+            graph.add_edge(edge)
+
+
+def _iter_files(root: Path, ignore_names: set[str]) -> list[Path]:
+    files: list[Path] = []
+    for path in root.rglob("*"):
+        if not path.is_file():
+            continue
+        if any(part in ignore_names for part in path.parts):
+            continue
+        if path.suffix.lower() in TEXT_SUFFIXES:
+            files.append(path)
+    return files

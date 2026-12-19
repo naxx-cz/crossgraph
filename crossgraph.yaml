@@ -1,0 +1,4 @@
+name: crossgraph
+repos: []
+database:
+  url: sqlite:///./.crossgraph/graph.db

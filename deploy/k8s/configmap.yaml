@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: crossgraph-config
+  namespace: crossgraph
+data:
+  CROSSGRAPH_DB_URL: sqlite:////data/graph.db
+  CROSSGRAPH_READONLY: "false"
+  crossgraph.yaml: |
+    name: k8s-workspace
+    repos: []
+    database:
+      url: sqlite:////data/graph.db
