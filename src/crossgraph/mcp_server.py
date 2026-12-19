@@ -18,7 +18,7 @@ mcp = FastMCP(
         "CrossGraph is a multi-repo code and system graph. Use list_repos, "
         "search_symbols, get_symbol_context, list_boundaries, trace_cross_repo, "
         "and blast_radius to explore services, HTTP APIs, databases, Kafka, RabbitMQ, "
-        "NATS, SQS, SNS, gRPC, and GraphQL."
+        "NATS, SQS, SNS, gRPC, GraphQL, and OpenAPI."
     ),
 )
 
@@ -83,7 +83,7 @@ def get_symbol_context(name_or_id: str) -> dict[str, Any]:
 
 @mcp.tool
 def list_boundaries(kind: str | None = None) -> list[dict[str, Any]]:
-    """List HTTP, SQL, Kafka, RabbitMQ, NATS, SQS, SNS, gRPC, and GraphQL boundary nodes and their edges."""
+    """List HTTP, OpenAPI, SQL, Kafka, RabbitMQ, NATS, SQS, SNS, gRPC, and GraphQL boundary nodes and their edges."""
     return get_queries().list_boundaries(kind=kind)
 
 

@@ -56,6 +56,7 @@ class EdgeKind(StrEnum):
     GRAPHQL_DEFINES = "GRAPHQL_DEFINES"
     GRAPHQL_RESOLVES = "GRAPHQL_RESOLVES"
     GRAPHQL_CALLS = "GRAPHQL_CALLS"
+    OPENAPI_DEFINES = "OPENAPI_DEFINES"
 
 
 INTRA_REPO_EDGES = frozenset(
@@ -88,6 +89,7 @@ BOUNDARY_EDGES = frozenset(
         EdgeKind.GRAPHQL_DEFINES,
         EdgeKind.GRAPHQL_RESOLVES,
         EdgeKind.GRAPHQL_CALLS,
+        EdgeKind.OPENAPI_DEFINES,
     }
 )
 
