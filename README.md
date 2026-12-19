@@ -7,7 +7,7 @@ It indexes many repositories into one graph: source symbols, HTTP APIs, OpenAPI 
 ## Architecture
 
 1. **Scan** reads `crossgraph.yaml` (or discovers git repos in a workspace) and walks each repository.
-2. **Extract** uses tree-sitter language plugins plus framework, SQL (`sqlglot`), messaging, gRPC / Protobuf, GraphQL, OpenAPI / Swagger, and Node.js / frontend HTTP extractors.
+2. **Extract** uses tree-sitter language plugins plus framework, SQL (`sqlglot`), messaging, gRPC / Protobuf, GraphQL, OpenAPI / Swagger, Node.js / frontend HTTP, and Python / Go / .NET backend extractors.
 3. **Link** deterministically connects HTTP clients to endpoints, OpenAPI contracts to matching servers, SQL readers/writers to shared tables, Kafka/RabbitMQ/NATS/SQS/SNS producers to consumers, and gRPC / GraphQL callers to shared methods and operations.
 4. **Store** persists the graph in SQLite (default, WAL + FTS5) or PostgreSQL.
 5. **Serve** exposes CLI commands and MCP tools over stdio or Streamable HTTP.
@@ -97,6 +97,29 @@ gRPC extractors live under `src/crossgraph/extract/rpc/`. Canonical method nodes
 
 OpenAPI extractors live in `src/crossgraph/extract/openapi.py`. Node.js and frontend extractors live under `src/crossgraph/extract/web/` and reuse the shared HTTP path helpers so `{id}`, `:id`, `[id]`, and `${id}` normalize to `{}`. Contract files emit `OPENAPI_DEFINES` edges onto `http_endpoint` nodes; the linker then attaches matching backend servers, and frontend / service clients `HTTP_CALLS` those same endpoints. TanStack Query and SWR preserve the calling component or hook as an `HTTP_CALLS` source.
 
+### Python, Go, and .NET backend support
+
+| Stack | Languages | HTTP server | HTTP client | Messaging | DB / SQL |
+| --- | --- | --- | --- | --- | --- |
+| FastAPI / Starlette | Python | `@app.get/post/...`, `@router.get/post/...`, `APIRouter(prefix=...)`, `app.include_router(..., prefix=...)` | — | — | — |
+| Flask | Python | `@app.route`, `@bp.route`, `@app.get/post/...`, `Blueprint(..., url_prefix=...)` | — | — | — |
+| Django / DRF | Python | `path()` / `re_path()` in `urls.py`, `router.register(...)`, `@api_view([...])` | — | — | `models.Model` + `class Meta: db_table` |
+| Python HTTP clients | Python | — | `requests`, `httpx` (`httpx.get` / `client.get`), `aiohttp` (`session.get`) | — | — |
+| Celery | Python | — | — | `@celery.task` / `@shared_task(name=...)`, `.delay` / `.apply_async` / `send_task` | — |
+| SQLAlchemy | Python | — | — | — | `__tablename__`, `session.execute(text("..."))` via `sqlglot` |
+| Gin | Go | `r.GET/POST/...`, `r.Group("/prefix")` | — | — | — |
+| Echo | Go | `e.GET/POST/...`, `e.Group("/prefix")` | — | — | — |
+| Fiber | Go | `app.Get/Post/...`, `app.Group("/prefix")` | — | — | — |
+| Chi / `net/http` | Go | `r.Get/Post/...`, `r.Route("/prefix", ...)`, `http.HandleFunc`, `mux.HandleFunc("GET /path", ...)` | — | — | — |
+| Go HTTP clients | Go | — | `http.Get/Post`, `http.NewRequest` / `NewRequestWithContext`, resty `client.R().Get/Post` | — | — |
+| Go DB / ORM | Go | — | — | — | `database/sql` / `sqlx` query strings via `sqlglot`, GORM `TableName()` / `db.Table("...")` |
+| ASP.NET Core | C# | `[ApiController]`, `[Route("api/[controller]")]`, `[HttpGet]`…`[HttpDelete]`, Minimal APIs `MapGet` / `MapGroup` | — | — | — |
+| C# HTTP clients | C# | — | `HttpClient.GetAsync/PostAsync/PostAsJsonAsync/PutAsync/DeleteAsync/SendAsync`, Refit `[Get]` / `[Post]` | — | — |
+| EF Core | C# | — | — | — | `DbSet<T>`, `[Table("...")]`, `ToTable("...")`, `FromSqlRaw` / `ExecuteSqlRaw` via `sqlglot` |
+| .NET messaging | C# | — | — | MassTransit `IConsumer<T>` / `Publish<T>` / `Send<T>`, Confluent.Kafka `ProduceAsync` / `Subscribe` | — |
+
+Python, Go, and .NET extractors live under `src/crossgraph/extract/backends/` and reuse the shared HTTP path helpers plus `sqlglot` SQL snippet parsing. `tree-sitter-c-sharp` stays optional: when the grammar is missing, CrossGraph falls back to regex symbol extraction for `.cs` files and still runs the ASP.NET / EF / messaging extractors. Celery task names and MassTransit message types are emitted as RabbitMQ queue boundaries so producers and consumers can meet across repositories.
+
 ## Quickstart
 
 Requires Python 3.12+ and [uv](https://docs.astral.sh/uv/).
@@ -129,7 +152,7 @@ uv run crossgraph search OrderController
 uv run crossgraph impact orders
 ```
 
-Ready-made fixtures live in `tests/fixtures/multi-repo`, `tests/fixtures/jvm-multi-repo`, `tests/fixtures/messaging-multi-repo`, `tests/fixtures/rpc-multi-repo`, and `tests/fixtures/web-multi-repo`.
+Ready-made fixtures live in `tests/fixtures/multi-repo`, `tests/fixtures/jvm-multi-repo`, `tests/fixtures/messaging-multi-repo`, `tests/fixtures/rpc-multi-repo`, `tests/fixtures/web-multi-repo`, and `tests/fixtures/backends-multi-repo`.
 
 ```bash
 uv run crossgraph scan --config tests/fixtures/multi-repo/crossgraph.yaml --workspace tests/fixtures/multi-repo

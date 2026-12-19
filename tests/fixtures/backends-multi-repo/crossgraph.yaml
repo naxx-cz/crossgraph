@@ -1,0 +1,10 @@
+name: backends-demo
+repos:
+  - name: python-orders
+    path: ./python-orders
+  - name: go-inventory
+    path: ./go-inventory
+  - name: csharp-billing
+    path: ./csharp-billing
+database:
+  url: sqlite:///./.crossgraph/graph.db
