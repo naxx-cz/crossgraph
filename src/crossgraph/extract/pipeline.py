@@ -12,8 +12,10 @@ from crossgraph.extract.jvm.messaging import extract_jvm_messaging
 from crossgraph.extract.jvm.sql import extract_jvm_sql
 from crossgraph.extract.languages import extract_language, language_for_path
 from crossgraph.extract.messaging import extract_deep_messaging, extract_messaging
+from crossgraph.extract.openapi import extract_openapi, is_openapi_config
 from crossgraph.extract.rpc import extract_rpc
 from crossgraph.extract.sql import extract_sql
+from crossgraph.extract.web import extract_web
 from crossgraph.ids import file_id, repo_id
 from crossgraph.models import Edge, EdgeKind, Graph, Node, NodeKind
 
@@ -64,6 +66,8 @@ def extract_file(ctx: FileContext) -> Extraction:
     result.extend(extract_jvm_messaging(ctx))
     result.extend(extract_orm_tables(ctx))
     result.extend(extract_rpc(ctx))
+    result.extend(extract_openapi(ctx))
+    result.extend(extract_web(ctx))
     return result
 
 
@@ -91,6 +95,7 @@ def extract_repository(repo: RepoConfig, graph: Graph, ignore: list[str] | None 
             and suffix != ".sql"
             and suffix not in {".proto", ".graphql", ".gql", ".graphqls"}
             and not _is_messaging_config(path)
+            and not is_openapi_config(path.name)
         ):
             continue
         try:
@@ -144,7 +149,11 @@ def _iter_files(root: Path, ignore_names: set[str]) -> list[Path]:
         if any(part in ignore_names for part in path.parts):
             continue
         suffix = path.suffix.lower()
-        if suffix in TEXT_SUFFIXES and (suffix not in {".yml", ".yaml", ".properties", ".json"} or _is_messaging_config(path)):
+        if suffix in TEXT_SUFFIXES and (
+            suffix not in {".yml", ".yaml", ".properties", ".json"}
+            or _is_messaging_config(path)
+            or is_openapi_config(path.name)
+        ):
             files.append(path)
     return files
 

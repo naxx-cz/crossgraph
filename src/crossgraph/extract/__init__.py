@@ -1,4 +1,4 @@
-"""Extraction plugins for languages, frameworks, SQL, messaging, gRPC, and GraphQL."""
+"""Extraction plugins for languages, frameworks, SQL, messaging, gRPC, GraphQL, OpenAPI, and web clients."""
 
 from crossgraph.extract.pipeline import extract_file, extract_repository
 

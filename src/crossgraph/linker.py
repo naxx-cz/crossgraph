@@ -1,4 +1,4 @@
-"""Deterministic cross-repo linker for HTTP, SQL, messaging, gRPC, and GraphQL."""
+"""Deterministic cross-repo linker for HTTP, SQL, messaging, gRPC, GraphQL, and OpenAPI."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from crossgraph.models import Edge, EdgeKind, Graph, Node, NodeKind, SymbolKind
 def link_graph(graph: Graph) -> Graph:
     _resolve_inherits(graph)
     _link_http(graph)
+    _link_openapi(graph)
     _link_rabbitmq(graph)
     _link_grpc(graph)
     return graph
@@ -54,15 +55,71 @@ def _link_http(graph: Graph) -> None:
             endpoint_method = str(endpoint.extra.get("method") or "GET")
             endpoint_path = str(endpoint.extra.get("path") or "")
             if methods_match(call_method, endpoint_method) and paths_match(call_path, endpoint_path):
+                extra = {
+                    "client_repo": call.repo,
+                    "server_repo": endpoint.repo,
+                    "path": endpoint_path,
+                }
                 graph.add_edge(
                     Edge(
                         src=call.id,
                         dst=endpoint.id,
                         kind=EdgeKind.HTTP_CALLS,
+                        extra=extra,
+                    )
+                )
+                for caller_id in _caller_ids(call):
+                    if caller_id in graph.nodes:
+                        graph.add_edge(
+                            Edge(
+                                src=caller_id,
+                                dst=endpoint.id,
+                                kind=EdgeKind.HTTP_CALLS,
+                                extra={**extra, "caller": True},
+                            )
+                        )
+
+
+def _caller_ids(call: Node) -> list[str]:
+    ids: list[str] = []
+    primary = call.extra.get("caller_id")
+    if isinstance(primary, str) and primary:
+        ids.append(primary)
+    extra_ids = call.extra.get("caller_ids") or []
+    if isinstance(extra_ids, list):
+        ids.extend(str(item) for item in extra_ids if item)
+    seen: set[str] = set()
+    unique: list[str] = []
+    for item in ids:
+        if item not in seen:
+            seen.add(item)
+            unique.append(item)
+    return unique
+
+
+def _link_openapi(graph: Graph) -> None:
+    endpoints = [node for node in graph.nodes.values() if node.kind == NodeKind.HTTP_ENDPOINT]
+    contracts = [node for node in endpoints if node.extra.get("contract")]
+    servers = [node for node in endpoints if not node.extra.get("contract")]
+    for contract in contracts:
+        contract_method = str(contract.extra.get("method") or "GET")
+        contract_path = str(contract.extra.get("path") or "")
+        for server in servers:
+            if contract.repo and server.repo and contract.repo == server.repo:
+                continue
+            server_method = str(server.extra.get("method") or "GET")
+            server_path = str(server.extra.get("path") or "")
+            if methods_match(contract_method, server_method) and paths_match(contract_path, server_path):
+                graph.add_edge(
+                    Edge(
+                        src=server.id,
+                        dst=contract.id,
+                        kind=EdgeKind.OPENAPI_DEFINES,
                         extra={
-                            "client_repo": call.repo,
-                            "server_repo": endpoint.repo,
-                            "path": endpoint_path,
+                            "server_repo": server.repo,
+                            "contract_repo": contract.repo,
+                            "path": contract_path,
+                            "linked": True,
                         },
                     )
                 )

@@ -2,13 +2,13 @@
 
 CrossGraph is an open-source multi-repo code and system graph engine with an MCP server for AI coding agents and Kubernetes agent harnesses.
 
-It indexes many repositories into one graph: source symbols, HTTP APIs, SQL tables, Kafka topics, RabbitMQ queues/exchanges, NATS subjects, AWS SQS/SNS destinations, gRPC methods, and GraphQL operations. Agents can then search, trace cross-repo calls, and compute blast radius before changing code.
+It indexes many repositories into one graph: source symbols, HTTP APIs, OpenAPI / Swagger contracts, SQL tables, Kafka topics, RabbitMQ queues/exchanges, NATS subjects, AWS SQS/SNS destinations, gRPC methods, and GraphQL operations. Agents can then search, trace cross-repo calls, and compute blast radius before changing code.
 
 ## Architecture
 
 1. **Scan** reads `crossgraph.yaml` (or discovers git repos in a workspace) and walks each repository.
-2. **Extract** uses tree-sitter language plugins plus framework, SQL (`sqlglot`), messaging, gRPC / Protobuf, and GraphQL extractors.
-3. **Link** deterministically connects HTTP clients to endpoints, SQL readers/writers to shared tables, Kafka/RabbitMQ/NATS/SQS/SNS producers to consumers, and gRPC / GraphQL callers to shared methods and operations.
+2. **Extract** uses tree-sitter language plugins plus framework, SQL (`sqlglot`), messaging, gRPC / Protobuf, GraphQL, OpenAPI / Swagger, and Node.js / frontend HTTP extractors.
+3. **Link** deterministically connects HTTP clients to endpoints, OpenAPI contracts to matching servers, SQL readers/writers to shared tables, Kafka/RabbitMQ/NATS/SQS/SNS producers to consumers, and gRPC / GraphQL callers to shared methods and operations.
 4. **Store** persists the graph in SQLite (default, WAL + FTS5) or PostgreSQL.
 5. **Serve** exposes CLI commands and MCP tools over stdio or Streamable HTTP.
 
@@ -18,7 +18,7 @@ It indexes many repositories into one graph: source symbols, HTTP APIs, SQL tabl
 
 **Intra-repo edges:** `CONTAINS`, `DEFINES`, `CALLS`, `IMPORTS`, `INHERITS`.
 
-**Cross-repo edges:** `HTTP_CALLS`, `SQL_READS`, `SQL_WRITES`, `KAFKA_PRODUCES`, `KAFKA_CONSUMES`, `RABBITMQ_PUBLISHES`, `RABBITMQ_CONSUMES`, `NATS_PUBLISHES`, `NATS_CONSUMES`, `SQS_SENDS`, `SQS_CONSUMES`, `SNS_PUBLISHES`, `GRPC_DEFINES`, `GRPC_IMPLEMENTS`, `GRPC_CALLS`, `GRAPHQL_DEFINES`, `GRAPHQL_RESOLVES`, `GRAPHQL_CALLS`.
+**Cross-repo edges:** `HTTP_CALLS`, `SQL_READS`, `SQL_WRITES`, `KAFKA_PRODUCES`, `KAFKA_CONSUMES`, `RABBITMQ_PUBLISHES`, `RABBITMQ_CONSUMES`, `NATS_PUBLISHES`, `NATS_CONSUMES`, `SQS_SENDS`, `SQS_CONSUMES`, `SNS_PUBLISHES`, `GRPC_DEFINES`, `GRPC_IMPLEMENTS`, `GRPC_CALLS`, `GRAPHQL_DEFINES`, `GRAPHQL_RESOLVES`, `GRAPHQL_CALLS`, `OPENAPI_DEFINES`.
 
 Language grammars are loaded optionally. If a grammar package is missing, CrossGraph skips that language and continues.
 
@@ -77,6 +77,26 @@ Deep extractors live under `src/crossgraph/extract/messaging/` and run alongside
 
 gRPC extractors live under `src/crossgraph/extract/rpc/`. Canonical method nodes are keyed by `<package>.<Service>/<Method>` when a `.proto` package is known, otherwise `<Service>/<Method>`. The linker aliases unpackaged server and client hits onto a unique packaged proto definition so Java, Go, Python, and TypeScript repositories meet on the same `grpc_method`. GraphQL operations are keyed by `<Query|Mutation|Subscription>.<fieldName>` and shared across schema, resolver, and client repositories.
 
+### OpenAPI / Swagger & Frontend / Node.js support
+
+| Stack | Languages | Server / contract | Client | Graph nodes |
+| --- | --- | --- | --- | --- |
+| OpenAPI 3.x | `openapi.yaml` / `.yml` / `.json` | `servers[].url` + `paths` + `get/post/put/patch/delete/head/options` | — | `http_endpoint` |
+| Swagger 2.0 | `swagger.yaml` / `.json` | `basePath` + `paths` + HTTP methods | — | `http_endpoint` |
+| NestJS | JS, TS | `@Controller` + `@Get` / `@Post` / `@Put` / `@Patch` / `@Delete` / `@All` | `HttpService.get/post/...` | `http_endpoint`, `http_client_call` |
+| NestJS microservices | JS, TS | `@MessagePattern`, `@EventPattern` | `ClientProxy.send` / `.emit` | Kafka, NATS, or RabbitMQ from transport |
+| Express | JS, TS | `app.get/post/...`, `router.get/post/...`, `app.use("/prefix", router)` | — | `http_endpoint` |
+| Fastify | JS, TS | `fastify.get/post/...`, `fastify.route({ method, url })`, `register(..., { prefix })` | — | `http_endpoint` |
+| Hono | JS, TS | `app.get/post/...`, `app.basePath("/...")` | — | `http_endpoint` |
+| Next.js App Router | JS, TS | `app/api/**/route.ts` exported `GET` / `POST` / `PUT` / `PATCH` / `DELETE`; `[id]` → `{}` | `fetch` inside route handlers | `http_endpoint` |
+| Next.js Pages Router | JS, TS | `pages/api/**/*.ts\|js` with optional `req.method` checks | — | `http_endpoint` |
+| Angular `HttpClient` | TS | — | `this.http.get/post/put/patch/delete` | `http_client_call` |
+| Axios | JS, TS | — | `axios.get/post/...`, `axios.create({ baseURL })` with same-file or imported constants | `http_client_call` |
+| `fetch` / `ky` / `ofetch` / `$fetch` | JS, TS | — | string and template URLs, `method: "POST"` options | `http_client_call` |
+| TanStack Query / SWR | JS, TS, TSX | — | `useQuery` / `useMutation` / `useSWR` wrapping `fetch`, Axios, or `http.get` | `http_client_call` |
+
+OpenAPI extractors live in `src/crossgraph/extract/openapi.py`. Node.js and frontend extractors live under `src/crossgraph/extract/web/` and reuse the shared HTTP path helpers so `{id}`, `:id`, `[id]`, and `${id}` normalize to `{}`. Contract files emit `OPENAPI_DEFINES` edges onto `http_endpoint` nodes; the linker then attaches matching backend servers, and frontend / service clients `HTTP_CALLS` those same endpoints. TanStack Query and SWR preserve the calling component or hook as an `HTTP_CALLS` source.
+
 ## Quickstart
 
 Requires Python 3.12+ and [uv](https://docs.astral.sh/uv/).
@@ -109,7 +129,7 @@ uv run crossgraph search OrderController
 uv run crossgraph impact orders
 ```
 
-Ready-made fixtures live in `tests/fixtures/multi-repo`, `tests/fixtures/jvm-multi-repo`, `tests/fixtures/messaging-multi-repo`, and `tests/fixtures/rpc-multi-repo`.
+Ready-made fixtures live in `tests/fixtures/multi-repo`, `tests/fixtures/jvm-multi-repo`, `tests/fixtures/messaging-multi-repo`, `tests/fixtures/rpc-multi-repo`, and `tests/fixtures/web-multi-repo`.
 
 ```bash
 uv run crossgraph scan --config tests/fixtures/multi-repo/crossgraph.yaml --workspace tests/fixtures/multi-repo
@@ -152,7 +172,7 @@ The MCP endpoint is `http://<host>:8000/mcp`. Health checks are available at `/h
 | `list_repos` | Indexed repositories and counts |
 | `search_symbols` | Search symbols and related nodes |
 | `get_symbol_context` | Node, file, neighbors, and edges |
-| `list_boundaries` | HTTP, SQL, Kafka, RabbitMQ, NATS, SQS, SNS, gRPC, and GraphQL boundaries |
+| `list_boundaries` | HTTP, OpenAPI, SQL, Kafka, RabbitMQ, NATS, SQS, SNS, gRPC, and GraphQL boundaries |
 | `trace_cross_repo` | Cross-repo hops from a node |
 | `blast_radius` | Downstream/upstream impact across repos |
 

@@ -1,0 +1,11 @@
+{
+  "swagger": "2.0",
+  "info": { "title": "Inventory API", "version": "1.0.0" },
+  "basePath": "/api",
+  "paths": {
+    "/inventory/{sku}": {
+      "get": { "operationId": "getInventory" },
+      "head": { "operationId": "headInventory" }
+    }
+  }
+}

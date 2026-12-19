@@ -1,0 +1,36 @@
+openapi: 3.0.3
+info:
+  title: Commerce HTTP API
+  version: 1.0.0
+servers:
+  - url: https://api.example.com
+paths:
+  /api/orders:
+    get:
+      operationId: listOrders
+      responses:
+        "200":
+          description: ok
+    post:
+      operationId: createOrder
+      responses:
+        "201":
+          description: created
+  /api/orders/{id}:
+    get:
+      operationId: getOrder
+      responses:
+        "200":
+          description: ok
+  /api/inventory/{sku}:
+    get:
+      operationId: getInventory
+      responses:
+        "200":
+          description: ok
+  /api/gateway/orders:
+    get:
+      operationId: gatewayOrders
+      responses:
+        "200":
+          description: ok
