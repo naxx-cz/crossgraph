@@ -1,0 +1,15 @@
+syntax = "proto2";
+
+package legacy.v1;
+
+message PingRequest {
+  optional string id = 1;
+}
+
+message PingResponse {
+  optional string id = 1;
+}
+
+service PingService {
+  rpc Ping (PingRequest) returns (PingResponse);
+}

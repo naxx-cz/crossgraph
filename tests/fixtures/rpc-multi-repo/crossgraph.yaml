@@ -1,0 +1,16 @@
+name: rpc-multi-repo
+repos:
+  - name: contracts
+    path: ./contracts
+  - name: java-orders
+    path: ./java-orders
+  - name: go-gateway
+    path: ./go-gateway
+  - name: python-inventory
+    path: ./python-inventory
+  - name: apollo-orders
+    path: ./apollo-orders
+  - name: frontend
+    path: ./frontend
+database:
+  url: sqlite:///./.crossgraph/graph.db

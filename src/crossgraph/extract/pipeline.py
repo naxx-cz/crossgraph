@@ -12,6 +12,7 @@ from crossgraph.extract.jvm.messaging import extract_jvm_messaging
 from crossgraph.extract.jvm.sql import extract_jvm_sql
 from crossgraph.extract.languages import extract_language, language_for_path
 from crossgraph.extract.messaging import extract_deep_messaging, extract_messaging
+from crossgraph.extract.rpc import extract_rpc
 from crossgraph.extract.sql import extract_sql
 from crossgraph.ids import file_id, repo_id
 from crossgraph.models import Edge, EdgeKind, Graph, Node, NodeKind
@@ -36,6 +37,10 @@ TEXT_SUFFIXES = {
     ".yaml",
     ".properties",
     ".json",
+    ".proto",
+    ".graphql",
+    ".gql",
+    ".graphqls",
 }
 
 MESSAGING_CONFIG_NAMES = {
@@ -58,6 +63,7 @@ def extract_file(ctx: FileContext) -> Extraction:
     result.extend(extract_deep_messaging(ctx))
     result.extend(extract_jvm_messaging(ctx))
     result.extend(extract_orm_tables(ctx))
+    result.extend(extract_rpc(ctx))
     return result
 
 
@@ -80,7 +86,12 @@ def extract_repository(repo: RepoConfig, graph: Graph, ignore: list[str] | None 
         relative = path.relative_to(repo.path).as_posix()
         language = language_for_path(relative)
         suffix = path.suffix.lower()
-        if language is None and suffix != ".sql" and not _is_messaging_config(path):
+        if (
+            language is None
+            and suffix != ".sql"
+            and suffix not in {".proto", ".graphql", ".gql", ".graphqls"}
+            and not _is_messaging_config(path)
+        ):
             continue
         try:
             data = path.read_bytes()
@@ -96,7 +107,16 @@ def extract_repository(repo: RepoConfig, graph: Graph, ignore: list[str] | None 
             qualified_name=f"{repo.name}:{relative}",
             repo=repo.name,
             path=relative,
-            language=language or ("sql" if suffix == ".sql" else None),
+            language=language
+            or (
+                "sql"
+                if suffix == ".sql"
+                else "proto"
+                if suffix == ".proto"
+                else "graphql"
+                if suffix in {".graphql", ".gql", ".graphqls"}
+                else None
+            ),
         )
         graph.add_node(file_node)
         graph.add_edge(Edge(src=repo_node.id, dst=file_node.id, kind=EdgeKind.CONTAINS))

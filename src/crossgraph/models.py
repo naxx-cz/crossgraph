@@ -20,6 +20,9 @@ class NodeKind(StrEnum):
     NATS_SUBJECT = "nats_subject"
     SQS_QUEUE = "sqs_queue"
     SNS_TOPIC = "sns_topic"
+    GRPC_SERVICE = "grpc_service"
+    GRPC_METHOD = "grpc_method"
+    GRAPHQL_OPERATION = "graphql_operation"
 
 
 class SymbolKind(StrEnum):
@@ -47,6 +50,12 @@ class EdgeKind(StrEnum):
     SQS_SENDS = "SQS_SENDS"
     SQS_CONSUMES = "SQS_CONSUMES"
     SNS_PUBLISHES = "SNS_PUBLISHES"
+    GRPC_DEFINES = "GRPC_DEFINES"
+    GRPC_IMPLEMENTS = "GRPC_IMPLEMENTS"
+    GRPC_CALLS = "GRPC_CALLS"
+    GRAPHQL_DEFINES = "GRAPHQL_DEFINES"
+    GRAPHQL_RESOLVES = "GRAPHQL_RESOLVES"
+    GRAPHQL_CALLS = "GRAPHQL_CALLS"
 
 
 INTRA_REPO_EDGES = frozenset(
@@ -73,6 +82,12 @@ BOUNDARY_EDGES = frozenset(
         EdgeKind.SQS_SENDS,
         EdgeKind.SQS_CONSUMES,
         EdgeKind.SNS_PUBLISHES,
+        EdgeKind.GRPC_DEFINES,
+        EdgeKind.GRPC_IMPLEMENTS,
+        EdgeKind.GRPC_CALLS,
+        EdgeKind.GRAPHQL_DEFINES,
+        EdgeKind.GRAPHQL_RESOLVES,
+        EdgeKind.GRAPHQL_CALLS,
     }
 )
 
@@ -85,6 +100,9 @@ SHARED_BOUNDARY_KINDS = frozenset(
         NodeKind.NATS_SUBJECT,
         NodeKind.SQS_QUEUE,
         NodeKind.SNS_TOPIC,
+        NodeKind.GRPC_SERVICE,
+        NodeKind.GRPC_METHOD,
+        NodeKind.GRAPHQL_OPERATION,
     }
 )
 

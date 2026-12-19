@@ -1,4 +1,4 @@
-"""Deterministic cross-repo linker for HTTP, SQL, Kafka, RabbitMQ, NATS, SQS, and SNS."""
+"""Deterministic cross-repo linker for HTTP, SQL, messaging, gRPC, and GraphQL."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ def link_graph(graph: Graph) -> Graph:
     _resolve_inherits(graph)
     _link_http(graph)
     _link_rabbitmq(graph)
+    _link_grpc(graph)
     return graph
 
 
@@ -113,3 +114,42 @@ def _link_rabbitmq(graph: Graph) -> None:
                     extra={"routing_key": routing, "linked": True},
                 )
             )
+
+
+def _link_grpc(graph: Graph) -> None:
+    _alias_grpc_kind(graph, NodeKind.GRPC_METHOD, "service_method")
+    _alias_grpc_kind(graph, NodeKind.GRPC_SERVICE, "service")
+
+
+def _alias_grpc_kind(graph: Graph, kind: NodeKind, group_key: str) -> None:
+    groups: dict[str, list[Node]] = defaultdict(list)
+    for node in graph.nodes.values():
+        if node.kind != kind:
+            continue
+        key = str(node.extra.get(group_key) or node.name)
+        groups[key].append(node)
+    for group in groups.values():
+        packaged = [node for node in group if node.extra.get("package")]
+        unpackaged = [node for node in group if not node.extra.get("package")]
+        if len(packaged) != 1 or not unpackaged:
+            continue
+        canonical = packaged[0]
+        for node in unpackaged:
+            _rewrite_node(graph, node, canonical)
+
+
+def _rewrite_node(graph: Graph, old: Node, canonical: Node) -> None:
+    if old.id == canonical.id:
+        return
+    graph.add_node(canonical)
+    rewritten: list[Edge] = []
+    for key, edge in list(graph.edges.items()):
+        src = canonical.id if edge.src == old.id else edge.src
+        dst = canonical.id if edge.dst == old.id else edge.dst
+        if src == edge.src and dst == edge.dst:
+            continue
+        del graph.edges[key]
+        rewritten.append(Edge(src=src, dst=dst, kind=edge.kind, extra={**edge.extra, "linked": True}))
+    for edge in rewritten:
+        graph.add_edge(edge)
+    graph.nodes.pop(old.id, None)

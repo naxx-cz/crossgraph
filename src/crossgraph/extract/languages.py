@@ -35,6 +35,10 @@ EXTENSION_LANGUAGE = {
     ".cs": "csharp",
     ".kt": "kotlin",
     ".kts": "kotlin",
+    ".proto": "proto",
+    ".graphql": "graphql",
+    ".gql": "graphql",
+    ".graphqls": "graphql",
 }
 
 
