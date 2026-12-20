@@ -12,7 +12,6 @@ from crossgraph.config import default_config_yaml, load_config
 from crossgraph.extract.treesitter import grammar_status
 from crossgraph.mcp_server import run_server
 from crossgraph.query import QueryService
-from crossgraph.scanner import scan_workspace
 from crossgraph.store import open_store
 
 app = typer.Typer(
@@ -63,20 +62,50 @@ def scan(
     workspace: Path = typer.Option(Path("."), "--workspace", "-w", help="Workspace directory."),
     db_url: str | None = typer.Option(None, "--db-url", help="SQLAlchemy database URL."),
     as_json: bool = typer.Option(True, "--json/--text", help="Print a JSON summary."),
+    full: bool = typer.Option(False, "--full", help="Force a full rebuild instead of an incremental scan."),
+    repo: list[str] | None = typer.Option(
+        None,
+        "--repo",
+        help="Scan only the named repository. Repeat to select multiple repositories.",
+    ),
 ) -> None:
     """Scan repositories and persist the unified graph."""
+    from crossgraph.scanner import reindex_workspace
+
     loaded = load_config(config_path=config, workspace=workspace.resolve())
-    graph, store = scan_workspace(config=loaded, db_url=db_url)
+    try:
+        outcome = reindex_workspace(
+            config=loaded,
+            db_url=db_url,
+            full=full,
+            repos=repo or None,
+        )
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    graph, store, stats = outcome.graph, outcome.store, outcome.stats
     summary = {
         "workspace": str(loaded.workspace),
-        "repos": [repo.name for repo in loaded.repos],
+        "repos": [item.name for item in loaded.repos],
         "nodes": len(graph.nodes),
         "edges": len(graph.edges),
         "db_url": store.db_url,
         "grammars": grammar_status(),
+        **stats.to_dict(),
     }
     store.close()
-    _print(summary, as_json=as_json)
+    if as_json:
+        _print(summary, as_json=True)
+        return
+    typer.echo(
+        "Scan complete: "
+        f"repos_scanned={stats.repos_scanned} "
+        f"files_added={stats.files_added} "
+        f"files_modified={stats.files_modified} "
+        f"files_deleted={stats.files_deleted} "
+        f"files_unchanged={stats.files_unchanged} "
+        f"duration_ms={stats.duration_ms} "
+        f"incremental={str(stats.incremental).lower()}"
+    )
 
 
 @app.command()
@@ -135,6 +164,9 @@ def serve(
         host=host,
         port=port,
         readonly=readonly,
+        config=loaded,
+        config_path=config,
+        workspace=workspace.resolve(),
     )
 
 

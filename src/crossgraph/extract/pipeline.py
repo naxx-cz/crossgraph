@@ -83,7 +83,13 @@ def extract_file(ctx: FileContext) -> Extraction:
     return result
 
 
-def extract_repository(repo: RepoConfig, graph: Graph, ignore: list[str] | None = None) -> None:
+def ignore_names_for(ignore: list[str] | None = None) -> set[str]:
+    names = set(IGNORE_DIR_NAMES)
+    names.update(ignore or [])
+    return names
+
+
+def ensure_repo_node(repo: RepoConfig, graph: Graph) -> Node:
     repo_node = Node(
         id=repo_id(repo.name),
         kind=NodeKind.REPOSITORY,
@@ -93,79 +99,113 @@ def extract_repository(repo: RepoConfig, graph: Graph, ignore: list[str] | None 
         path=str(repo.path),
         extra={"root": str(repo.path)},
     )
-    graph.add_node(repo_node)
-    ignore_names = set(IGNORE_DIR_NAMES)
-    ignore_names.update(ignore or [])
+    return graph.add_node(repo_node)
+
+
+def is_indexable_file(path: Path, relative: str) -> bool:
+    language = language_for_path(relative)
+    suffix = path.suffix.lower()
+    if language is not None:
+        return True
+    if suffix == ".sql":
+        return True
+    if suffix in {".proto", ".graphql", ".gql", ".graphqls", ".xml", ".prisma", ".bpmn", ".dmn"}:
+        return True
+    if _is_messaging_config(path) or is_openapi_config(path.name):
+        return True
+    if is_infra_file(path.name, relative) or is_migration_file(path.name, relative):
+        return True
+    if is_bpmn_file(path, relative_path=relative) or is_dmn_file(path, relative_path=relative):
+        return True
+    return suffix in {".yml", ".yaml", ".properties"}
+
+
+def list_indexable_files(repo: RepoConfig, ignore: list[str] | None = None) -> list[tuple[Path, str]]:
+    if not repo.path.exists():
+        return []
+    files: list[tuple[Path, str]] = []
+    for path in _iter_files(repo.path, ignore_names_for(ignore)):
+        relative = path.relative_to(repo.path).as_posix()
+        if is_indexable_file(path, relative):
+            files.append((path, relative))
+    return files
+
+
+def extract_repository_file(repo: RepoConfig, graph: Graph, path: Path, relative: str) -> bool:
+    """Extract one repository file into graph. Returns False when the file is skipped."""
+    language = language_for_path(relative)
+    suffix = path.suffix.lower()
+    if not is_indexable_file(path, relative):
+        return False
+    try:
+        data = path.read_bytes()
+    except OSError:
+        return False
+    if len(data) > MAX_FILE_BYTES or b"\x00" in data:
+        return False
+    source = data.decode("utf-8", errors="replace")
+    repo_node = ensure_repo_node(repo, graph)
+    file_node = Node(
+        id=file_id(repo.name, relative),
+        kind=NodeKind.FILE,
+        name=path.name,
+        qualified_name=f"{repo.name}:{relative}",
+        repo=repo.name,
+        path=relative,
+        language=language
+        or (
+            "sql"
+            if suffix == ".sql"
+            else "proto"
+            if suffix == ".proto"
+            else "graphql"
+            if suffix in {".graphql", ".gql", ".graphqls"}
+            else "prisma"
+            if suffix == ".prisma"
+            else "xml"
+            if suffix == ".xml"
+            else "bpmn"
+            if suffix == ".bpmn"
+            else "dmn"
+            if suffix == ".dmn"
+            else "yaml"
+            if suffix in {".yml", ".yaml"}
+            else None
+        ),
+    )
+    graph.add_node(file_node)
+    graph.add_edge(Edge(src=repo_node.id, dst=file_node.id, kind=EdgeKind.CONTAINS))
+    ctx = FileContext(
+        repo=repo.name,
+        repo_root=repo.path,
+        path=path,
+        relative_path=relative,
+        language=language,
+        source=source,
+        source_bytes=data,
+    )
+    extraction = extract_file(ctx)
+    for node in extraction.nodes:
+        graph.add_node(node)
+    for edge in extraction.edges:
+        graph.add_edge(edge)
+    return True
+
+
+def extract_repository(
+    repo: RepoConfig,
+    graph: Graph,
+    ignore: list[str] | None = None,
+    files: list[str] | None = None,
+) -> None:
+    ensure_repo_node(repo, graph)
     if not repo.path.exists():
         return
-    for path in _iter_files(repo.path, ignore_names):
-        relative = path.relative_to(repo.path).as_posix()
-        language = language_for_path(relative)
-        suffix = path.suffix.lower()
-        if (
-            language is None
-            and suffix != ".sql"
-            and suffix not in {".proto", ".graphql", ".gql", ".graphqls", ".xml", ".prisma", ".bpmn", ".dmn"}
-            and not _is_messaging_config(path)
-            and not is_openapi_config(path.name)
-            and not is_infra_file(path.name, relative)
-            and not is_migration_file(path.name, relative)
-            and not is_bpmn_file(path, relative_path=relative)
-            and not is_dmn_file(path, relative_path=relative)
-            and suffix not in {".yml", ".yaml", ".properties"}
-        ):
+    selected = set(files) if files is not None else None
+    for path, relative in list_indexable_files(repo, ignore):
+        if selected is not None and relative not in selected:
             continue
-        try:
-            data = path.read_bytes()
-        except OSError:
-            continue
-        if len(data) > MAX_FILE_BYTES or b"\x00" in data:
-            continue
-        source = data.decode("utf-8", errors="replace")
-        file_node = Node(
-            id=file_id(repo.name, relative),
-            kind=NodeKind.FILE,
-            name=path.name,
-            qualified_name=f"{repo.name}:{relative}",
-            repo=repo.name,
-            path=relative,
-            language=language
-            or (
-                "sql"
-                if suffix == ".sql"
-                else "proto"
-                if suffix == ".proto"
-                else "graphql"
-                if suffix in {".graphql", ".gql", ".graphqls"}
-                else "prisma"
-                if suffix == ".prisma"
-                else "xml"
-                if suffix == ".xml"
-                else "bpmn"
-                if suffix == ".bpmn"
-                else "dmn"
-                if suffix == ".dmn"
-                else "yaml"
-                if suffix in {".yml", ".yaml"}
-                else None
-            ),
-        )
-        graph.add_node(file_node)
-        graph.add_edge(Edge(src=repo_node.id, dst=file_node.id, kind=EdgeKind.CONTAINS))
-        ctx = FileContext(
-            repo=repo.name,
-            repo_root=repo.path,
-            path=path,
-            relative_path=relative,
-            language=language,
-            source=source,
-            source_bytes=data,
-        )
-        extraction = extract_file(ctx)
-        for node in extraction.nodes:
-            graph.add_node(node)
-        for edge in extraction.edges:
-            graph.add_edge(edge)
+        extract_repository_file(repo, graph, path, relative)
 
 
 def _iter_files(root: Path, ignore_names: set[str]) -> list[Path]:

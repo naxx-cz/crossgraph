@@ -6,7 +6,7 @@ It indexes many repositories into one graph: source symbols, HTTP APIs, OpenAPI 
 
 ## Architecture
 
-1. **Scan** reads `crossgraph.yaml` (or discovers git repos in a workspace) and walks each repository.
+1. **Scan** reads `crossgraph.yaml` (or discovers git repos in a workspace) and walks each repository. The default scan is incremental: Git diffs and SHA-256 file hashes skip unchanged files, re-extract added or modified files, prune deleted files, and refresh cross-repo linker edges.
 2. **Extract** uses tree-sitter language plugins plus framework, SQL (`sqlglot`), messaging, gRPC / Protobuf, GraphQL, OpenAPI / Swagger, Node.js / frontend HTTP, Python / Go / .NET backend, schema-migration, infrastructure, and BPMN / DMN extractors.
 3. **Link** deterministically connects HTTP clients to endpoints, OpenAPI contracts to matching servers, SQL readers/writers to shared tables, Kafka/RabbitMQ/NATS/SQS/SNS producers to consumers, gRPC / GraphQL callers to shared methods and operations, env-var HTTP clients to the service named by Kubernetes, Helm, Compose, or properties, and BPMN processes to delegates, task workers, messages, called processes, and DMN decisions.
 4. **Store** persists the graph in SQLite (default, WAL + FTS5) or PostgreSQL.
@@ -176,9 +176,20 @@ Scan, search, and inspect impact:
 
 ```bash
 uv run crossgraph scan
+uv run crossgraph scan --full
+uv run crossgraph scan --repo order-service --repo frontend
 uv run crossgraph search OrderController
 uv run crossgraph impact orders
 ```
+
+The first `crossgraph scan` indexes every configured repository and records per-repo `last_commit_sha` plus per-file `content_sha256` / `mtime` in SQLite or PostgreSQL. Later scans are incremental:
+
+- Git repositories use `git diff --name-status <last_commit_sha>..HEAD` and `git status --porcelain`, falling back to content hashes after a force-push, shallow clone, or missing commit.
+- Non-git folders compare SHA-256 hashes.
+- Unchanged files are skipped. Added or modified files are re-extracted after the previous nodes and edges for that file are removed. Deleted files drop their symbols, boundaries, and stale cross-repo edges.
+- Cross-repo linking is recomputed from the current boundary nodes so `HTTP_CALLS`, messaging, OpenAPI, infra, and BPMN links stay consistent.
+
+`--full` rebuilds the graph from scratch. `--repo <name>` (repeatable) reindexes only the named repositories. Scan output includes `repos_scanned`, `files_added`, `files_modified`, `files_deleted`, `files_unchanged`, `duration_ms`, and `incremental`.
 
 Ready-made fixtures live in `tests/fixtures/multi-repo`, `tests/fixtures/jvm-multi-repo`, `tests/fixtures/messaging-multi-repo`, `tests/fixtures/rpc-multi-repo`, `tests/fixtures/web-multi-repo`, `tests/fixtures/backends-multi-repo`, `tests/fixtures/infra-multi-repo`, and `tests/fixtures/bpmn-multi-repo`.
 
@@ -214,7 +225,30 @@ Kubernetes / remote harness (Streamable HTTP):
 uv run crossgraph serve --transport streamable-http --host 0.0.0.0 --port 8000
 ```
 
-The MCP endpoint is `http://<host>:8000/mcp`. Health checks are available at `/health` and `/ready`.
+The MCP endpoint is `http://<host>:8000/mcp`. Health checks are available at `/health` and `/ready`. Streamable HTTP also exposes `POST /reindex` and `POST /webhooks/git`.
+
+### Incremental reindex and Git webhooks
+
+`POST /reindex` triggers an incremental scan. Optional JSON body: `{"repos": ["order-service"], "full": false}`. Concurrent requests are serialized.
+
+`POST /webhooks/git` accepts GitHub (`X-GitHub-Event: push`) and GitLab (`X-Gitlab-Event: Push Hook`) payloads, matches `repository.name` / `project.name` against `crossgraph.yaml`, and incrementally reindexes that repository.
+
+Set `CROSSGRAPH_WEBHOOK_SECRET` to require credentials:
+
+- `/reindex`: `Authorization: Bearer <secret>` or `X-Crossgraph-Token: <secret>`
+- GitHub: `X-Hub-Signature-256` HMAC-SHA256 of the raw body
+- GitLab: `X-Gitlab-Token: <secret>`
+
+```bash
+export CROSSGRAPH_WEBHOOK_SECRET=replace-me
+uv run crossgraph serve --transport streamable-http --host 0.0.0.0 --port 8000
+curl -X POST http://127.0.0.1:8000/reindex \
+  -H "Authorization: Bearer replace-me" \
+  -H "Content-Type: application/json" \
+  -d '{"full": false}'
+```
+
+When the server is started with `--readonly`, `/reindex` and `/webhooks/git` return `403` because the snapshot cannot be mutated.
 
 ### MCP tools
 
@@ -230,6 +264,7 @@ The MCP endpoint is `http://<host>:8000/mcp`. Health checks are available at `/h
 ## Storage
 
 - **SQLite** is the default. CrossGraph enables WAL mode, indexed lookups, and FTS5 search.
+- Incremental scans persist `scan_repos` (`last_commit_sha`, `last_scanned_at`) and `file_hashes` (`content_sha256`, `mtime`). Existing databases pick up these tables automatically.
 - Read-only snapshot mode for distributing a prebuilt graph: `crossgraph serve --readonly` opens SQLite with `immutable=1`.
 - **PostgreSQL** is selected with `--db-url` or `CROSSGRAPH_DB_URL`:
 

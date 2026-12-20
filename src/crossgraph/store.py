@@ -10,6 +10,7 @@ from typing import Any
 from sqlalchemy import (
     JSON,
     Column,
+    Float,
     Index,
     Integer,
     MetaData,
@@ -25,7 +26,7 @@ from sqlalchemy import (
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import SQLAlchemyError
 
-from crossgraph.models import Edge, EdgeKind, Graph, Node, NodeKind
+from crossgraph.models import SHARED_BOUNDARY_KINDS, Edge, EdgeKind, Graph, Node, NodeKind
 
 metadata = MetaData()
 
@@ -67,6 +68,32 @@ meta_table = Table(
     metadata,
     Column("key", String(128), primary_key=True),
     Column("value", Text, nullable=False),
+)
+
+scan_repos_table = Table(
+    "scan_repos",
+    metadata,
+    Column("repo_name", String(256), primary_key=True),
+    Column("repo_path", String(1024)),
+    Column("last_commit_sha", String(64)),
+    Column("last_scanned_at", String(64)),
+)
+
+file_hashes_table = Table(
+    "file_hashes",
+    metadata,
+    Column("repo_name", String(256), primary_key=True),
+    Column("file_path", String(1024), primary_key=True),
+    Column("content_sha256", String(64), nullable=False),
+    Column("mtime", Float),
+    Index("ix_file_hashes_repo", "repo_name"),
+)
+
+LINKER_EDGE_KINDS = frozenset(
+    {
+        EdgeKind.HTTP_CALLS,
+        EdgeKind.BPMN_DELEGATES_TO,
+    }
 )
 
 
@@ -156,25 +183,274 @@ class GraphStore:
             )
             if self.db_url.startswith("sqlite:"):
                 conn.execute(text("DELETE FROM node_fts"))
-                if graph.nodes:
+                self._insert_fts(conn, graph.nodes.values())
+
+    def upsert_graph(self, graph: Graph) -> None:
+        if self.readonly:
+            raise RuntimeError("Cannot write to a read-only CrossGraph store")
+        if not graph.nodes and not graph.edges:
+            return
+        with self.engine.begin() as conn:
+            persisted_nodes: list[Node] = []
+            for node in graph.nodes.values():
+                existing = (
+                    conn.execute(select(nodes_table).where(nodes_table.c.id == node.id)).mappings().first()
+                )
+                merged = _merge_node(_row_to_node(existing), node) if existing else node
+                persisted_nodes.append(merged)
+                if existing:
                     conn.execute(
-                        text(
-                            """
-                            INSERT INTO node_fts (node_id, name, qualified_name, path, extra)
-                            VALUES (:node_id, :name, :qualified_name, :path, :extra)
-                            """
-                        ),
-                        [
-                            {
-                                "node_id": node.id,
-                                "name": node.name,
-                                "qualified_name": node.qualified_name,
-                                "path": node.path or "",
-                                "extra": json.dumps(node.extra),
-                            }
-                            for node in graph.nodes.values()
-                        ],
+                        nodes_table.update()
+                        .where(nodes_table.c.id == node.id)
+                        .values(**_node_row(merged))
                     )
+                else:
+                    conn.execute(nodes_table.insert(), _node_row(merged))
+            if self.db_url.startswith("sqlite:") and persisted_nodes:
+                for node in persisted_nodes:
+                    conn.execute(
+                        text("DELETE FROM node_fts WHERE node_id = :node_id"),
+                        {"node_id": node.id},
+                    )
+                self._insert_fts(conn, persisted_nodes)
+            persisted_edges = [
+                edge
+                for edge in graph.edges.values()
+                if not (edge.src == edge.dst and edge.extra.get("unresolved"))
+            ]
+            if persisted_edges:
+                conn.execute(edges_table.insert(), [_edge_row(edge) for edge in persisted_edges])
+
+    def delete_file_owned(self, repo_name: str, file_path: str) -> int:
+        """Delete nodes and incident edges owned by one repository file."""
+        if self.readonly:
+            raise RuntimeError("Cannot write to a read-only CrossGraph store")
+        shared = {str(kind) for kind in SHARED_BOUNDARY_KINDS}
+        with self.engine.begin() as conn:
+            rows = conn.execute(
+                select(nodes_table.c.id, nodes_table.c.kind).where(
+                    nodes_table.c.repo == repo_name,
+                    nodes_table.c.path == file_path,
+                )
+            ).all()
+            node_ids = [
+                row.id
+                for row in rows
+                if row.kind not in shared and row.kind != str(NodeKind.REPOSITORY)
+            ]
+            deleted = self._delete_nodes(conn, node_ids)
+            self._gc_orphan_shared(conn)
+            return deleted
+
+    def delete_repo_owned(self, repo_name: str) -> int:
+        """Delete file-local nodes for a repository without wiping other repos."""
+        if self.readonly:
+            raise RuntimeError("Cannot write to a read-only CrossGraph store")
+        shared = {str(kind) for kind in SHARED_BOUNDARY_KINDS}
+        with self.engine.begin() as conn:
+            rows = conn.execute(
+                select(nodes_table.c.id, nodes_table.c.kind).where(nodes_table.c.repo == repo_name)
+            ).all()
+            node_ids = [row.id for row in rows if row.kind not in shared]
+            deleted = self._delete_nodes(conn, node_ids)
+            self._gc_orphan_shared(conn)
+            conn.execute(delete(file_hashes_table).where(file_hashes_table.c.repo_name == repo_name))
+            conn.execute(delete(scan_repos_table).where(scan_repos_table.c.repo_name == repo_name))
+            return deleted
+
+    def delete_linker_edges(self) -> int:
+        if self.readonly:
+            raise RuntimeError("Cannot write to a read-only CrossGraph store")
+        with self.engine.begin() as conn:
+            rows = conn.execute(select(edges_table)).mappings().all()
+            edge_ids = [row["id"] for row in rows if _is_linker_edge(row)]
+            if not edge_ids:
+                return 0
+            conn.execute(delete(edges_table).where(edges_table.c.id.in_(edge_ids)))
+            return len(edge_ids)
+
+    def gc_orphan_shared(self) -> int:
+        if self.readonly:
+            raise RuntimeError("Cannot write to a read-only CrossGraph store")
+        with self.engine.begin() as conn:
+            return self._gc_orphan_shared(conn)
+
+    def update_counts(self, extra_meta: dict[str, Any] | None = None) -> None:
+        if self.readonly:
+            raise RuntimeError("Cannot write to a read-only CrossGraph store")
+        with self.engine.begin() as conn:
+            node_count = conn.execute(select(nodes_table.c.id)).all()
+            edge_count = conn.execute(select(edges_table.c.id)).all()
+            payload = {
+                "node_count": len(node_count),
+                "edge_count": len(edge_count),
+                **(extra_meta or {}),
+            }
+            for key, value in payload.items():
+                conn.execute(delete(meta_table).where(meta_table.c.key == key))
+                conn.execute(meta_table.insert(), {"key": key, "value": json.dumps(value)})
+
+    def get_repo_scan_state(self, repo_name: str) -> dict[str, Any] | None:
+        with self.engine.connect() as conn:
+            try:
+                row = (
+                    conn.execute(
+                        select(scan_repos_table).where(scan_repos_table.c.repo_name == repo_name)
+                    )
+                    .mappings()
+                    .first()
+                )
+            except SQLAlchemyError:
+                return None
+        return dict(row) if row else None
+
+    def list_repo_scan_states(self) -> list[dict[str, Any]]:
+        with self.engine.connect() as conn:
+            try:
+                rows = conn.execute(select(scan_repos_table)).mappings().all()
+            except SQLAlchemyError:
+                return []
+        return [dict(row) for row in rows]
+
+    def upsert_repo_scan_state(
+        self,
+        repo_name: str,
+        *,
+        repo_path: str | None = None,
+        last_commit_sha: str | None = None,
+        last_scanned_at: str | None = None,
+    ) -> None:
+        if self.readonly:
+            raise RuntimeError("Cannot write to a read-only CrossGraph store")
+        with self.engine.begin() as conn:
+            conn.execute(delete(scan_repos_table).where(scan_repos_table.c.repo_name == repo_name))
+            conn.execute(
+                scan_repos_table.insert(),
+                {
+                    "repo_name": repo_name,
+                    "repo_path": repo_path,
+                    "last_commit_sha": last_commit_sha,
+                    "last_scanned_at": last_scanned_at,
+                },
+            )
+
+    def get_file_hashes(self, repo_name: str) -> dict[str, dict[str, Any]]:
+        with self.engine.connect() as conn:
+            try:
+                rows = (
+                    conn.execute(
+                        select(file_hashes_table).where(file_hashes_table.c.repo_name == repo_name)
+                    )
+                    .mappings()
+                    .all()
+                )
+            except SQLAlchemyError:
+                return {}
+        return {
+            row["file_path"]: {
+                "content_sha256": row["content_sha256"],
+                "mtime": row["mtime"],
+            }
+            for row in rows
+        }
+
+    def upsert_file_hash(
+        self,
+        repo_name: str,
+        file_path: str,
+        content_sha256: str,
+        mtime: float | None,
+    ) -> None:
+        if self.readonly:
+            raise RuntimeError("Cannot write to a read-only CrossGraph store")
+        with self.engine.begin() as conn:
+            conn.execute(
+                delete(file_hashes_table).where(
+                    file_hashes_table.c.repo_name == repo_name,
+                    file_hashes_table.c.file_path == file_path,
+                )
+            )
+            conn.execute(
+                file_hashes_table.insert(),
+                {
+                    "repo_name": repo_name,
+                    "file_path": file_path,
+                    "content_sha256": content_sha256,
+                    "mtime": mtime,
+                },
+            )
+
+    def delete_file_hash(self, repo_name: str, file_path: str) -> None:
+        if self.readonly:
+            raise RuntimeError("Cannot write to a read-only CrossGraph store")
+        with self.engine.begin() as conn:
+            conn.execute(
+                delete(file_hashes_table).where(
+                    file_hashes_table.c.repo_name == repo_name,
+                    file_hashes_table.c.file_path == file_path,
+                )
+            )
+
+    def clear_scan_state(self, repo_name: str | None = None) -> None:
+        if self.readonly:
+            raise RuntimeError("Cannot write to a read-only CrossGraph store")
+        with self.engine.begin() as conn:
+            if repo_name is None:
+                conn.execute(delete(file_hashes_table))
+                conn.execute(delete(scan_repos_table))
+                return
+            conn.execute(delete(file_hashes_table).where(file_hashes_table.c.repo_name == repo_name))
+            conn.execute(delete(scan_repos_table).where(scan_repos_table.c.repo_name == repo_name))
+
+    def _insert_fts(self, conn: Any, nodes: Iterable[Node]) -> None:
+        nodes = list(nodes)
+        if not nodes:
+            return
+        conn.execute(
+            text(
+                """
+                INSERT INTO node_fts (node_id, name, qualified_name, path, extra)
+                VALUES (:node_id, :name, :qualified_name, :path, :extra)
+                """
+            ),
+            [
+                {
+                    "node_id": node.id,
+                    "name": node.name,
+                    "qualified_name": node.qualified_name,
+                    "path": node.path or "",
+                    "extra": json.dumps(node.extra),
+                }
+                for node in nodes
+            ],
+        )
+
+    def _delete_nodes(self, conn: Any, node_ids: list[str]) -> int:
+        if not node_ids:
+            return 0
+        conn.execute(
+            delete(edges_table).where(
+                edges_table.c.src.in_(node_ids) | edges_table.c.dst.in_(node_ids)
+            )
+        )
+        conn.execute(delete(nodes_table).where(nodes_table.c.id.in_(node_ids)))
+        if self.db_url.startswith("sqlite:"):
+            for node_id in node_ids:
+                conn.execute(text("DELETE FROM node_fts WHERE node_id = :node_id"), {"node_id": node_id})
+        return len(node_ids)
+
+    def _gc_orphan_shared(self, conn: Any) -> int:
+        shared = {str(kind) for kind in SHARED_BOUNDARY_KINDS}
+        nodes = conn.execute(select(nodes_table.c.id, nodes_table.c.kind)).all()
+        referenced = {
+            row[0]
+            for row in conn.execute(select(edges_table.c.src)).all()
+        } | {
+            row[0]
+            for row in conn.execute(select(edges_table.c.dst)).all()
+        }
+        orphans = [row.id for row in nodes if row.kind in shared and row.id not in referenced]
+        return self._delete_nodes(conn, orphans)
 
     def get_node(self, node_id: str) -> Node | None:
         with self.engine.connect() as conn:
@@ -302,6 +578,42 @@ class GraphStore:
 
 def open_store(db_url: str, *, readonly: bool = False) -> GraphStore:
     return GraphStore(db_url, readonly=readonly)
+
+
+def _merge_node(existing: Node, incoming: Node) -> Node:
+    extra = {**(existing.extra or {}), **(incoming.extra or {})}
+    return Node(
+        id=existing.id,
+        kind=existing.kind,
+        name=incoming.name or existing.name,
+        qualified_name=incoming.qualified_name or existing.qualified_name,
+        repo=existing.repo or incoming.repo,
+        path=existing.path or incoming.path,
+        language=existing.language or incoming.language,
+        symbol_kind=existing.symbol_kind or incoming.symbol_kind,
+        start_line=existing.start_line if existing.start_line is not None else incoming.start_line,
+        end_line=existing.end_line if existing.end_line is not None else incoming.end_line,
+        extra=extra,
+    )
+
+
+def _is_linker_edge(row: Any) -> bool:
+    extra = row["extra"] or {}
+    if isinstance(extra, str):
+        extra = json.loads(extra)
+    kind = str(row["kind"])
+    if kind in {str(item) for item in LINKER_EDGE_KINDS}:
+        return True
+    if extra.get("linked") and kind in {
+        str(EdgeKind.OPENAPI_DEFINES),
+        str(EdgeKind.RABBITMQ_PUBLISHES),
+        str(EdgeKind.DEPENDS_ON),
+        str(EdgeKind.INHERITS),
+        str(EdgeKind.HTTP_CALLS),
+        str(EdgeKind.BPMN_DELEGATES_TO),
+    }:
+        return True
+    return bool(extra.get("caller") and kind == str(EdgeKind.HTTP_CALLS))
 
 
 def _node_row(node: Node) -> dict[str, Any]:

@@ -2,14 +2,21 @@
 
 from __future__ import annotations
 
+import asyncio
+import hashlib
+import hmac
+import json
 import os
+from pathlib import Path
 from typing import Any
 
 from fastmcp import FastMCP
 from starlette.requests import Request
 from starlette.responses import JSONResponse, PlainTextResponse
 
+from crossgraph.config import CrossGraphConfig, load_config
 from crossgraph.query import QueryService
+from crossgraph.scanner import reindex_workspace
 from crossgraph.store import GraphStore, open_store
 
 mcp = FastMCP(
@@ -25,15 +32,38 @@ mcp = FastMCP(
 
 _STORE: GraphStore | None = None
 _QUERIES: QueryService | None = None
+_CONFIG: CrossGraphConfig | None = None
+_CONFIG_PATH: Path | None = None
+_WORKSPACE: Path | None = None
+_DB_URL: str | None = None
+_READONLY = False
+_REINDEX_LOCK = asyncio.Lock()
 
 
 def configure_store(db_url: str, *, readonly: bool = False) -> GraphStore:
-    global _STORE, _QUERIES
+    global _STORE, _QUERIES, _DB_URL, _READONLY
     if _STORE is not None:
         _STORE.close()
+    _DB_URL = db_url
+    _READONLY = readonly
     _STORE = open_store(db_url, readonly=readonly)
     _QUERIES = QueryService(_STORE)
     return _STORE
+
+
+def configure_runtime(
+    *,
+    db_url: str,
+    readonly: bool = False,
+    config: CrossGraphConfig | None = None,
+    config_path: Path | None = None,
+    workspace: Path | None = None,
+) -> GraphStore:
+    global _CONFIG, _CONFIG_PATH, _WORKSPACE
+    _CONFIG = config
+    _CONFIG_PATH = config_path
+    _WORKSPACE = workspace
+    return configure_store(db_url, readonly=readonly)
 
 
 def get_queries() -> QueryService:
@@ -43,6 +73,119 @@ def get_queries() -> QueryService:
         configure_store(db_url, readonly=readonly)
     assert _QUERIES is not None
     return _QUERIES
+
+
+def _webhook_secret() -> str:
+    return os.environ.get("CROSSGRAPH_WEBHOOK_SECRET", "").strip()
+
+
+def _secure_equals(left: str, right: str) -> bool:
+    if len(left) != len(right):
+        return False
+    return hmac.compare_digest(left, right)
+
+
+def _readonly_response() -> JSONResponse:
+    return JSONResponse(
+        {
+            "status": "error",
+            "detail": "CrossGraph server is in read-only mode; /reindex and /webhooks/git are disabled.",
+        },
+        status_code=403,
+    )
+
+
+def _unauthorized(detail: str = "Invalid or missing webhook credentials.") -> JSONResponse:
+    return JSONResponse({"status": "error", "detail": detail}, status_code=401)
+
+
+def _check_reindex_auth(request: Request) -> JSONResponse | None:
+    secret = _webhook_secret()
+    if not secret:
+        return None
+    header_token = (
+        request.headers.get("x-crossgraph-token")
+        or request.headers.get("x-webhook-secret")
+        or ""
+    )
+    auth = request.headers.get("authorization") or ""
+    bearer = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
+    provided = header_token or bearer
+    if not provided or not _secure_equals(provided, secret):
+        return _unauthorized("Missing or invalid bearer token for /reindex.")
+    return None
+
+
+def _verify_github_signature(body: bytes, request: Request) -> JSONResponse | None:
+    secret = _webhook_secret()
+    if not secret:
+        return None
+    header = request.headers.get("x-hub-signature-256") or ""
+    if not header.startswith("sha256="):
+        return _unauthorized("Missing X-Hub-Signature-256 header.")
+    expected = hmac.new(secret.encode("utf-8"), body, hashlib.sha256).hexdigest()
+    provided = header.removeprefix("sha256=")
+    if not _secure_equals(provided, expected):
+        return _unauthorized("Invalid GitHub webhook signature.")
+    return None
+
+
+def _verify_gitlab_token(request: Request) -> JSONResponse | None:
+    secret = _webhook_secret()
+    if not secret:
+        return None
+    token = request.headers.get("x-gitlab-token") or ""
+    if not token or not _secure_equals(token, secret):
+        return _unauthorized("Invalid GitLab webhook token.")
+    return None
+
+
+def _runtime_config() -> CrossGraphConfig:
+    if _CONFIG is not None:
+        return _CONFIG
+    return load_config(config_path=_CONFIG_PATH, workspace=_WORKSPACE)
+
+
+def _match_configured_repo(payload: dict[str, Any], config: CrossGraphConfig) -> str | None:
+    candidates: set[str] = set()
+    repository = payload.get("repository") or {}
+    project = payload.get("project") or {}
+    for source in (repository, project, payload):
+        if not isinstance(source, dict):
+            continue
+        for key in ("name", "path", "full_name", "path_with_namespace", "git_http_url", "ssh_url"):
+            value = source.get(key)
+            if isinstance(value, str) and value:
+                candidates.add(value)
+                candidates.add(value.rstrip("/").split("/")[-1].removesuffix(".git"))
+    for repo in config.repos:
+        names = {repo.name, repo.path.name}
+        if names & candidates:
+            return repo.name
+    return None
+
+
+async def _run_reindex(*, repos: list[str] | None, full: bool) -> dict[str, Any]:
+    config = _runtime_config()
+    db_url = _DB_URL or config.resolved_db_url()
+    async with _REINDEX_LOCK:
+        outcome = await asyncio.to_thread(
+            reindex_workspace,
+            config=config,
+            db_url=db_url,
+            full=full,
+            repos=repos,
+        )
+        outcome.store.close()
+        if _STORE is not None:
+            # Recreate query wrapper so later reads observe committed scan results.
+            get_queries()
+        return {
+            "status": "ok",
+            "nodes": len(outcome.graph.nodes),
+            "edges": len(outcome.graph.edges),
+            **outcome.stats.to_dict(),
+        }
 
 
 @mcp.custom_route("/health", methods=["GET"])
@@ -57,6 +200,83 @@ async def ready(_request: Request) -> JSONResponse:
         return JSONResponse({"status": "ready", "repos": len(repos)})
     except Exception as exc:  # pragma: no cover - defensive health path
         return JSONResponse({"status": "error", "detail": str(exc)}, status_code=503)
+
+
+@mcp.custom_route("/reindex", methods=["POST"])
+async def reindex(request: Request) -> JSONResponse:
+    if _READONLY or (_STORE is not None and _STORE.readonly):
+        return _readonly_response()
+    auth_error = _check_reindex_auth(request)
+    if auth_error is not None:
+        return auth_error
+    payload: dict[str, Any] = {}
+    raw = await request.body()
+    if raw:
+        try:
+            loaded = json.loads(raw.decode("utf-8"))
+        except json.JSONDecodeError:
+            return JSONResponse({"status": "error", "detail": "Invalid JSON body."}, status_code=400)
+        if isinstance(loaded, dict):
+            payload = loaded
+    repos = payload.get("repos")
+    if repos is not None and not (
+        isinstance(repos, list) and all(isinstance(item, str) for item in repos)
+    ):
+        return JSONResponse(
+            {"status": "error", "detail": "repos must be a list of repository names."},
+            status_code=400,
+        )
+    full = bool(payload.get("full") or False)
+    try:
+        result = await _run_reindex(repos=repos, full=full)
+    except ValueError as exc:
+        return JSONResponse({"status": "error", "detail": str(exc)}, status_code=400)
+    return JSONResponse(result)
+
+
+@mcp.custom_route("/webhooks/git", methods=["POST"])
+async def git_webhook(request: Request) -> JSONResponse:
+    if _READONLY or (_STORE is not None and _STORE.readonly):
+        return _readonly_response()
+    body = await request.body()
+    github_event = request.headers.get("x-github-event")
+    gitlab_event = request.headers.get("x-gitlab-event")
+    if github_event:
+        auth_error = _verify_github_signature(body, request)
+        if auth_error is not None:
+            return auth_error
+        if github_event.lower() == "ping":
+            return JSONResponse({"status": "ok", "detail": "pong"})
+        if github_event.lower() != "push":
+            return JSONResponse({"status": "ignored", "detail": f"Unhandled GitHub event {github_event}."})
+    elif gitlab_event:
+        auth_error = _verify_gitlab_token(request)
+        if auth_error is not None:
+            return auth_error
+        if gitlab_event.lower() not in {"push hook", "push"}:
+            return JSONResponse({"status": "ignored", "detail": f"Unhandled GitLab event {gitlab_event}."})
+    else:
+        secret = _webhook_secret()
+        if secret:
+            # Allow a generic caller that presents the shared secret.
+            auth_error = _check_reindex_auth(request)
+            if auth_error is not None:
+                return auth_error
+    try:
+        payload = json.loads(body.decode("utf-8") or "{}")
+    except json.JSONDecodeError:
+        return JSONResponse({"status": "error", "detail": "Invalid JSON body."}, status_code=400)
+    if not isinstance(payload, dict):
+        return JSONResponse({"status": "error", "detail": "Webhook payload must be a JSON object."}, status_code=400)
+    config = _runtime_config()
+    repo_name = _match_configured_repo(payload, config)
+    if repo_name is None:
+        return JSONResponse(
+            {"status": "ignored", "detail": "Pushed repository does not match crossgraph.yaml."}
+        )
+    result = await _run_reindex(repos=[repo_name], full=False)
+    result["repo"] = repo_name
+    return JSONResponse(result)
 
 
 @mcp.tool
@@ -107,8 +327,17 @@ def run_server(
     host: str = "127.0.0.1",
     port: int = 8000,
     readonly: bool = False,
+    config: CrossGraphConfig | None = None,
+    config_path: Path | None = None,
+    workspace: Path | None = None,
 ) -> None:
-    configure_store(db_url, readonly=readonly)
+    configure_runtime(
+        db_url=db_url,
+        readonly=readonly,
+        config=config,
+        config_path=config_path,
+        workspace=workspace,
+    )
     normalized = transport.lower()
     if normalized in {"http", "streamable-http", "streamable_http"}:
         mcp.run(transport="http", host=host, port=port)
