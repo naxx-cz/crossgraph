@@ -41,7 +41,7 @@ dev = [
 crossgraph = "crossgraph.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/palaondra/crossgraph"
+Homepage = "https://github.com/naxx-cz/crossgraph"
 
 [build-system]
 requires = ["hatchling"]

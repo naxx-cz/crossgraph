@@ -13,7 +13,7 @@ CrossGraph does not clone repositories. Check out every service you want to inde
 ## Install
 
 ```bash
-git clone https://github.com/palaondra/crossgraph.git
+git clone https://github.com/naxx-cz/crossgraph.git
 cd crossgraph
 uv sync --extra dev
 uv run crossgraph --help

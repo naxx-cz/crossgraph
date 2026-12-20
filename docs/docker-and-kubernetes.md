@@ -15,7 +15,7 @@ The multi-stage `Dockerfile` uses `python:3.12-slim` and `uv sync --frozen --no-
 Published images (from `main` and `v*` tags):
 
 ```bash
-docker pull ghcr.io/palaondra/crossgraph:latest
+docker pull ghcr.io/naxx-cz/crossgraph:latest
 ```
 
 ## Run the HTTP server
