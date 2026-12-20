@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from crossgraph.config import IGNORE_DIR_NAMES, RepoConfig
+from crossgraph.extract.artifacts import extract_artifacts, is_artifact_manifest
 from crossgraph.extract.backends import extract_backends
 from crossgraph.extract.base import Extraction, FileContext
 from crossgraph.extract.bpmn import extract_bpmn, is_bpmn_file, is_dmn_file
@@ -51,6 +52,11 @@ TEXT_SUFFIXES = {
     ".prisma",
     ".bpmn",
     ".dmn",
+    ".toml",
+    ".gradle",
+    ".csproj",
+    ".props",
+    ".mod",
 }
 
 MESSAGING_CONFIG_NAMES = {
@@ -80,6 +86,7 @@ def extract_file(ctx: FileContext) -> Extraction:
     result.extend(extract_migrations(ctx))
     result.extend(extract_infra(ctx))
     result.extend(extract_bpmn(ctx))
+    result.extend(extract_artifacts(ctx))
     return result
 
 
@@ -116,6 +123,8 @@ def is_indexable_file(path: Path, relative: str) -> bool:
     if is_infra_file(path.name, relative) or is_migration_file(path.name, relative):
         return True
     if is_bpmn_file(path, relative_path=relative) or is_dmn_file(path, relative_path=relative):
+        return True
+    if is_artifact_manifest(path, relative):
         return True
     return suffix in {".yml", ".yaml", ".properties"}
 
@@ -170,6 +179,12 @@ def extract_repository_file(repo: RepoConfig, graph: Graph, path: Path, relative
             if suffix == ".dmn"
             else "yaml"
             if suffix in {".yml", ".yaml"}
+            else "toml"
+            if suffix == ".toml"
+            else "gradle"
+            if suffix == ".gradle" or path.name.endswith(".gradle.kts")
+            else "nuget"
+            if suffix == ".csproj" or path.name.lower() == "directory.packages.props"
             else None
         ),
     )
@@ -216,9 +231,16 @@ def _iter_files(root: Path, ignore_names: set[str]) -> list[Path]:
         if any(part in ignore_names for part in path.parts):
             continue
         suffix = path.suffix.lower()
-        if suffix not in TEXT_SUFFIXES:
+        relative = path.relative_to(root).as_posix()
+        if suffix not in TEXT_SUFFIXES and not is_artifact_manifest(path, relative):
             continue
-        if suffix == ".json" and not (_is_messaging_config(path) or is_openapi_config(path.name)):
+        if suffix == ".json" and not (
+            _is_messaging_config(path) or is_openapi_config(path.name) or is_artifact_manifest(path, relative)
+        ):
+            continue
+        if suffix in {".toml", ".gradle", ".csproj", ".props", ".mod"} and not is_artifact_manifest(
+            path, relative
+        ):
             continue
         files.append(path)
     return files

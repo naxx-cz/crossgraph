@@ -106,6 +106,10 @@ def dmn_decision_id(decision_id: str) -> str:
     return f"dmn_decision:{decision_id.strip()}"
 
 
+def artifact_id(coordinate: str) -> str:
+    return f"artifact:{coordinate.strip()}"
+
+
 def k8s_service_id(name: str) -> str:
     return f"k8s_service:{normalize_service_name(name)}"
 

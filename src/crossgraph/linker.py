@@ -1,4 +1,4 @@
-"""Deterministic cross-repo linker for HTTP, SQL, messaging, gRPC, GraphQL, OpenAPI, infra, BPMN, and DMN."""
+"""Deterministic cross-repo linker for HTTP, SQL, messaging, gRPC, GraphQL, OpenAPI, infra, BPMN, DMN, and artifacts."""
 
 from __future__ import annotations
 
@@ -20,6 +20,7 @@ def link_graph(graph: Graph) -> Graph:
     _link_grpc(graph)
     _link_infra(graph)
     _link_bpmn(graph)
+    _link_artifacts(graph)
     return graph
 
 
@@ -312,6 +313,96 @@ def _delegate_matches(
             seen.add(node.id)
             unique.append(node)
     return unique
+
+
+def _link_artifacts(graph: Graph) -> None:
+    providers: dict[str, list[tuple[str, str]]] = defaultdict(list)
+    for edge in graph.edges.values():
+        if edge.kind != EdgeKind.PROVIDES_ARTIFACT:
+            continue
+        src = graph.nodes.get(edge.src)
+        dst = graph.nodes.get(edge.dst)
+        if src is None or dst is None or dst.kind != NodeKind.ARTIFACT:
+            continue
+        repo_name = src.repo or ""
+        if repo_name:
+            providers[dst.id].append((repo_name, src.id))
+
+    for node in graph.nodes.values():
+        if node.kind != NodeKind.ARTIFACT:
+            continue
+        owners = providers.get(node.id) or []
+        unique_repos = sorted({repo for repo, _src in owners})
+        node.extra["internal"] = bool(unique_repos)
+        if unique_repos:
+            node.extra["providers"] = unique_repos
+        else:
+            node.extra.pop("providers", None)
+
+    consume_kinds = {EdgeKind.DEPENDS_ON_ARTIFACT, EdgeKind.IMPORTS_BOM}
+    for edge in list(graph.edges.values()):
+        if edge.kind not in consume_kinds:
+            continue
+        src = graph.nodes.get(edge.src)
+        dst = graph.nodes.get(edge.dst)
+        if src is None or dst is None or dst.kind != NodeKind.ARTIFACT:
+            continue
+        owner_repos = sorted({repo for repo, _src in providers.get(dst.id, [])})
+        internal = bool(owner_repos)
+        edge.extra["internal"] = internal
+        if owner_repos:
+            edge.extra["providers"] = owner_repos
+        consumer_repo = src.repo
+        if not consumer_repo or not internal:
+            continue
+        consumer_repo_id = repo_id(consumer_repo)
+        if consumer_repo_id in graph.nodes:
+            graph.add_edge(
+                Edge(
+                    src=consumer_repo_id,
+                    dst=dst.id,
+                    kind=edge.kind,
+                    extra={
+                        **{key: value for key, value in edge.extra.items() if key != "linked"},
+                        "linked": True,
+                        "consumer_repo": consumer_repo,
+                    },
+                )
+            )
+        for provider_repo in owner_repos:
+            provider_node = graph.nodes.get(repo_id(provider_repo))
+            if provider_node is None:
+                continue
+            graph.add_edge(
+                Edge(
+                    src=provider_node.id,
+                    dst=dst.id,
+                    kind=EdgeKind.PROVIDES_ARTIFACT,
+                    extra={
+                        "linked": True,
+                        "provider_repo": provider_repo,
+                        "coordinate": dst.qualified_name,
+                    },
+                )
+            )
+            if provider_repo == consumer_repo:
+                continue
+            if consumer_repo_id not in graph.nodes:
+                continue
+            graph.add_edge(
+                Edge(
+                    src=consumer_repo_id,
+                    dst=provider_node.id,
+                    kind=EdgeKind.DEPENDS_ON,
+                    extra={
+                        "linked": True,
+                        "artifact": dst.qualified_name,
+                        "consumer_repo": consumer_repo,
+                        "provider_repo": provider_repo,
+                        "via": str(edge.kind),
+                    },
+                )
+            )
 
 
 def _link_infra(graph: Graph) -> None:

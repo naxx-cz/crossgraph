@@ -29,6 +29,7 @@ class NodeKind(StrEnum):
     BPMN_TASK_TOPIC = "bpmn_task_topic"
     BPMN_MESSAGE = "bpmn_message"
     DMN_DECISION = "dmn_decision"
+    ARTIFACT = "artifact"
 
 
 class SymbolKind(StrEnum):
@@ -76,6 +77,9 @@ class EdgeKind(StrEnum):
     BPMN_RECEIVES_MESSAGE = "BPMN_RECEIVES_MESSAGE"
     DMN_DEFINES = "DMN_DEFINES"
     DMN_EVALUATES = "DMN_EVALUATES"
+    PROVIDES_ARTIFACT = "PROVIDES_ARTIFACT"
+    DEPENDS_ON_ARTIFACT = "DEPENDS_ON_ARTIFACT"
+    IMPORTS_BOM = "IMPORTS_BOM"
 
 
 INTRA_REPO_EDGES = frozenset(
@@ -122,6 +126,9 @@ BOUNDARY_EDGES = frozenset(
         EdgeKind.BPMN_RECEIVES_MESSAGE,
         EdgeKind.DMN_DEFINES,
         EdgeKind.DMN_EVALUATES,
+        EdgeKind.PROVIDES_ARTIFACT,
+        EdgeKind.DEPENDS_ON_ARTIFACT,
+        EdgeKind.IMPORTS_BOM,
     }
 )
 
@@ -143,6 +150,7 @@ SHARED_BOUNDARY_KINDS = frozenset(
         NodeKind.BPMN_TASK_TOPIC,
         NodeKind.BPMN_MESSAGE,
         NodeKind.DMN_DECISION,
+        NodeKind.ARTIFACT,
     }
 )
 
@@ -184,6 +192,8 @@ class Edge:
             discriminator = str(self.extra.get("import") or self.extra.get("callee") or "")
         elif self.extra.get("routing_key"):
             discriminator = str(self.extra.get("routing_key"))
+        elif self.extra.get("scope"):
+            discriminator = str(self.extra.get("scope"))
         return (self.src, self.dst, str(self.kind), discriminator)
 
 
@@ -199,6 +209,10 @@ class Graph:
             return node
         # Merge extra metadata from later extractors without dropping identity.
         merged = {**existing.extra, **node.extra}
+        if existing.kind == NodeKind.ARTIFACT:
+            merged["is_bom"] = bool(existing.extra.get("is_bom") or node.extra.get("is_bom"))
+            if existing.extra.get("internal") or node.extra.get("internal"):
+                merged["internal"] = True
         existing.extra = merged
         if not existing.path and node.path:
             existing.path = node.path

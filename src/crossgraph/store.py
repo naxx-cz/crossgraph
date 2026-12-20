@@ -582,6 +582,10 @@ def open_store(db_url: str, *, readonly: bool = False) -> GraphStore:
 
 def _merge_node(existing: Node, incoming: Node) -> Node:
     extra = {**(existing.extra or {}), **(incoming.extra or {})}
+    if existing.kind == NodeKind.ARTIFACT:
+        extra["is_bom"] = bool((existing.extra or {}).get("is_bom") or (incoming.extra or {}).get("is_bom"))
+        if (existing.extra or {}).get("internal") or (incoming.extra or {}).get("internal"):
+            extra["internal"] = True
     return Node(
         id=existing.id,
         kind=existing.kind,
@@ -611,6 +615,9 @@ def _is_linker_edge(row: Any) -> bool:
         str(EdgeKind.INHERITS),
         str(EdgeKind.HTTP_CALLS),
         str(EdgeKind.BPMN_DELEGATES_TO),
+        str(EdgeKind.PROVIDES_ARTIFACT),
+        str(EdgeKind.DEPENDS_ON_ARTIFACT),
+        str(EdgeKind.IMPORTS_BOM),
     }:
         return True
     return bool(extra.get("caller") and kind == str(EdgeKind.HTTP_CALLS))

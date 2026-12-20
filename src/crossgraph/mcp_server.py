@@ -26,7 +26,7 @@ mcp = FastMCP(
         "search_symbols, get_symbol_context, list_boundaries, trace_cross_repo, "
         "and blast_radius to explore services, HTTP APIs, databases, Kafka, RabbitMQ, "
         "NATS, SQS, SNS, gRPC, GraphQL, OpenAPI, schema migrations, Kubernetes / Helm / Compose wiring, "
-        "and BPMN / DMN workflows."
+        "BPMN / DMN workflows, and published library artifacts."
     ),
 )
 
@@ -304,19 +304,19 @@ def get_symbol_context(name_or_id: str) -> dict[str, Any]:
 
 @mcp.tool
 def list_boundaries(kind: str | None = None) -> list[dict[str, Any]]:
-    """List HTTP, OpenAPI, SQL, Kafka, RabbitMQ, NATS, SQS, SNS, gRPC, GraphQL, Kubernetes, infra, BPMN, and DMN boundary nodes and their edges."""
+    """List HTTP, OpenAPI, SQL, Kafka, RabbitMQ, NATS, SQS, SNS, gRPC, GraphQL, Kubernetes, infra, BPMN, DMN, and artifact boundary nodes and their edges."""
     return get_queries().list_boundaries(kind=kind)
 
 
 @mcp.tool
 def trace_cross_repo(name_or_id: str, depth: int = 6) -> dict[str, Any]:
-    """Trace deterministic cross-repo hops from a symbol, endpoint, table, topic, subject, queue, gRPC method, GraphQL operation, BPMN process, DMN decision, or infra service."""
+    """Trace deterministic cross-repo hops from a symbol, endpoint, table, topic, subject, queue, gRPC method, GraphQL operation, BPMN process, DMN decision, infra service, or artifact."""
     return get_queries().trace_cross_repo(name_or_id, depth=depth)
 
 
 @mcp.tool
 def blast_radius(name_or_id: str, depth: int = 5) -> dict[str, Any]:
-    """Compute the cross-repo blast radius of a symbol, endpoint, table, topic, subject, queue, gRPC method, GraphQL operation, BPMN process, DMN decision, or infra service."""
+    """Compute the cross-repo blast radius of a symbol, endpoint, table, topic, subject, queue, gRPC method, GraphQL operation, BPMN process, DMN decision, infra service, or artifact."""
     return get_queries().blast_radius(name_or_id, depth=depth)
 
 

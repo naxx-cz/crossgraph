@@ -1,0 +1,8 @@
+{
+  "name": "@acme/frontend",
+  "version": "0.9.0",
+  "dependencies": {
+    "@acme/contracts": "1.2.0",
+    "react": "^18.3.0"
+  }
+}
