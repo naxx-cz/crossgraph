@@ -1,0 +1,53 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: crossgraph-reindex
+  namespace: crossgraph
+  labels:
+    app.kubernetes.io/name: crossgraph
+spec:
+  schedule: "*/15 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: OnFailure
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 100
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: reindex
+              image: curlimages/curl:8.11.1
+              env:
+                - name: CROSSGRAPH_WEBHOOK_SECRET
+                  valueFrom:
+                    secretKeyRef:
+                      name: crossgraph-secret
+                      key: CROSSGRAPH_WEBHOOK_SECRET
+                      optional: true
+              command:
+                - /bin/sh
+                - -c
+                - |
+                  set -eu
+                  URL="http://crossgraph.crossgraph.svc.cluster.local:8080/reindex"
+                  if [ -n "${CROSSGRAPH_WEBHOOK_SECRET:-}" ]; then
+                    curl -fsS -X POST "$URL" \
+                      -H "Authorization: Bearer ${CROSSGRAPH_WEBHOOK_SECRET}" \
+                      -H "Content-Type: application/json" \
+                      -d '{"full": false}'
+                  else
+                    curl -fsS -X POST "$URL" \
+                      -H "Content-Type: application/json" \
+                      -d '{"full": false}'
+                  fi
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop:
+                    - ALL

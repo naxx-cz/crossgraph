@@ -1,0 +1,27 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: crossgraph-data
+  namespace: crossgraph
+  labels:
+    app.kubernetes.io/name: crossgraph
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: crossgraph-repos
+  namespace: crossgraph
+  labels:
+    app.kubernetes.io/name: crossgraph
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 20Gi

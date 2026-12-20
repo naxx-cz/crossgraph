@@ -1,0 +1,33 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: crossgraph-config
+  namespace: crossgraph
+  labels:
+    app.kubernetes.io/name: crossgraph
+data:
+  # Leave unset to keep the image default (SQLite at /data/graph.db).
+  # For PostgreSQL, set CROSSGRAPH_DB_URL from Secret crossgraph-secret instead.
+  PYTHONUNBUFFERED: "1"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: crossgraph-workspace
+  namespace: crossgraph
+  labels:
+    app.kubernetes.io/name: crossgraph
+data:
+  crossgraph.yaml: |
+    name: k8s-workspace
+    repos:
+      - name: frontend
+        path: /repos/frontend
+      - name: order-service
+        path: /repos/order-service
+        scip_index: /repos/scip/order-service.scip
+      - name: inventory-service
+        path: /repos/inventory-service
+    database:
+      url: sqlite:////data/graph.db
+    ignore: []

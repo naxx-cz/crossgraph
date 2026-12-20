@@ -53,13 +53,22 @@ class CrossGraphConfig:
     ignore: list[str] = field(default_factory=list)
 
     def resolved_db_url(self, override: str | None = None, *, readonly: bool = False) -> str:
-        raw = override or os.environ.get("CROSSGRAPH_DB_URL") or self.db_url
+        raw = override or env_database_url() or self.db_url
         if not raw:
             db_path = (self.workspace / DEFAULT_DB_PATH).resolve()
             raw = f"sqlite:///{db_path}"
         if raw.startswith("sqlite:///"):
             return sqlite_url(raw, readonly=readonly)
         return raw
+
+
+def env_database_url() -> str | None:
+    """Return the database URL from the environment, if set.
+
+    ``CROSSGRAPH_DB_URL`` is the canonical variable. ``CROSSGRAPH_DATABASE_URL``
+    is accepted as an alias for Docker Compose and Kubernetes manifests.
+    """
+    return os.environ.get("CROSSGRAPH_DB_URL") or os.environ.get("CROSSGRAPH_DATABASE_URL") or None
 
 
 def sqlite_url(url: str, *, readonly: bool = False) -> str:

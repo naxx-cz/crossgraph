@@ -1,0 +1,83 @@
+# CrossGraph + PostgreSQL for local and agent-harness use.
+#
+#   cp .env.example .env
+#   mkdir -p repos scip
+#   # clone service repositories into ./repos/<name>
+#   docker compose up --build
+#
+# MCP endpoint:  http://localhost:8080/mcp
+# Health check:  http://localhost:8080/health
+#
+# Index the mounted workspace after the stack is healthy:
+#   docker compose exec crossgraph crossgraph scan --workspace /workspace --config /workspace/crossgraph.yaml
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-crossgraph}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-crossgraph}
+      POSTGRES_DB: ${POSTGRES_DB:-crossgraph}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-crossgraph} -d ${POSTGRES_DB:-crossgraph}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  crossgraph:
+    image: ${CROSSGRAPH_IMAGE:-crossgraph:local}
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${CROSSGRAPH_PORT:-8080}:8080"
+    environment:
+      PYTHONUNBUFFERED: "1"
+      # Image default is SQLite. Compose overrides both names so the app talks to Postgres.
+      # CROSSGRAPH_DB_URL is canonical; CROSSGRAPH_DATABASE_URL is the documented alias.
+      CROSSGRAPH_DB_URL: ${CROSSGRAPH_DATABASE_URL:-postgresql+psycopg://crossgraph:crossgraph@postgres:5432/crossgraph}
+      CROSSGRAPH_DATABASE_URL: ${CROSSGRAPH_DATABASE_URL:-postgresql+psycopg://crossgraph:crossgraph@postgres:5432/crossgraph}
+      CROSSGRAPH_WEBHOOK_SECRET: ${CROSSGRAPH_WEBHOOK_SECRET:-}
+    volumes:
+      # Workspace config. Point repo paths at ./repos/<name> and optional SCIP files at ./scip/<name>.scip.
+      - ./crossgraph.yaml:/workspace/crossgraph.yaml:ro
+      # Cloned repositories. Read-write so `git diff` / `git status` during incremental scans can refresh the index.
+      - ./repos:/workspace/repos
+      # Optional compiler-grade SCIP indexes produced outside the container.
+      - ./scip:/workspace/scip:ro
+    working_dir: /workspace
+    command:
+      - serve
+      - --transport
+      - http
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8080"
+      - --workspace
+      - /workspace
+      - --config
+      - /workspace/crossgraph.yaml
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health')",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+volumes:
+  postgres-data:

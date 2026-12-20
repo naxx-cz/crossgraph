@@ -12,7 +12,7 @@ from typing import Any
 
 from fastmcp import FastMCP
 from starlette.requests import Request
-from starlette.responses import JSONResponse, PlainTextResponse
+from starlette.responses import JSONResponse
 
 from crossgraph.config import CrossGraphConfig, load_config
 from crossgraph.query import QueryService
@@ -71,7 +71,11 @@ def configure_runtime(
 
 def get_queries() -> QueryService:
     if _QUERIES is None:
-        db_url = os.environ.get("CROSSGRAPH_DB_URL", "sqlite:///./.crossgraph/graph.db")
+        db_url = (
+            os.environ.get("CROSSGRAPH_DB_URL")
+            or os.environ.get("CROSSGRAPH_DATABASE_URL")
+            or "sqlite:///./.crossgraph/graph.db"
+        )
         readonly = os.environ.get("CROSSGRAPH_READONLY", "").lower() in {"1", "true", "yes"}
         configure_store(db_url, readonly=readonly)
     assert _QUERIES is not None
@@ -192,8 +196,8 @@ async def _run_reindex(*, repos: list[str] | None, full: bool) -> dict[str, Any]
 
 
 @mcp.custom_route("/health", methods=["GET"])
-async def health(_request: Request) -> PlainTextResponse:
-    return PlainTextResponse("ok")
+async def health(_request: Request) -> JSONResponse:
+    return JSONResponse({"status": "ok"})
 
 
 @mcp.custom_route("/ready", methods=["GET"])
