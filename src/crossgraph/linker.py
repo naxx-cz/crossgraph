@@ -39,7 +39,14 @@ def _resolve_inherits(graph: Graph) -> None:
             for target in symbols_by_name.get(simple, []):
                 if target.id == node.id:
                     continue
-                graph.add_edge(Edge(src=node.id, dst=target.id, kind=EdgeKind.INHERITS))
+                graph.add_edge(
+                    Edge(
+                        src=node.id,
+                        dst=target.id,
+                        kind=EdgeKind.INHERITS,
+                        extra={"linked": True},
+                    )
+                )
 
 
 def _link_http(graph: Graph) -> None:
