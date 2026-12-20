@@ -10,6 +10,7 @@ from crossgraph.extract.backends import extract_backends
 from crossgraph.extract.base import Extraction, FileContext
 from crossgraph.extract.bpmn import extract_bpmn, is_bpmn_file, is_dmn_file
 from crossgraph.extract.contracts import extract_contracts, is_contract_file
+from crossgraph.extract.datastores import extract_datastores
 from crossgraph.extract.http import extract_http
 from crossgraph.extract.infra import extract_infra, is_infra_file
 from crossgraph.extract.jpa import extract_orm_tables
@@ -93,6 +94,7 @@ def extract_file(ctx: FileContext) -> Extraction:
     result.extend(extract_bpmn(ctx))
     result.extend(extract_artifacts(ctx))
     result.extend(extract_contracts(ctx))
+    result.extend(extract_datastores(ctx))
     return result
 
 

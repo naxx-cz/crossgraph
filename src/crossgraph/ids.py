@@ -195,6 +195,22 @@ def normalize_service_name(name: str) -> str:
     return slug(cleaned) or "unnamed"
 
 
+def redis_key_id(key: str) -> str:
+    return f"redis_key:{key.strip()}"
+
+
+def mongo_collection_id(collection: str) -> str:
+    return f"mongo_collection:{collection.strip()}"
+
+
+def elasticsearch_index_id(index: str) -> str:
+    return f"elasticsearch_index:{index.strip()}"
+
+
+def s3_bucket_id(bucket: str) -> str:
+    return f"s3_bucket:{bucket.strip()}"
+
+
 def normalize_table_name(table: str) -> str:
     cleaned = table.strip().strip('`"[]')
     cleaned = cleaned.replace('"', "").replace("`", "").replace("[", "").replace("]", "")

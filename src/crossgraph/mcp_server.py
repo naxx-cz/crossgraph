@@ -27,7 +27,8 @@ mcp = FastMCP(
         "and blast_radius to explore services, HTTP APIs, databases, Kafka, RabbitMQ, "
         "NATS, SQS, SNS, gRPC, GraphQL, OpenAPI, schema migrations, Kubernetes / Helm / Compose wiring, "
         "BPMN / DMN workflows, published library artifacts, SOAP / WSDL operations, "
-        "and Avro / JSON Schema / XSD contracts."
+        "Avro / JSON Schema / XSD contracts, Redis keys, MongoDB collections, "
+        "Elasticsearch indices, and S3 buckets."
     ),
 )
 
@@ -305,19 +306,19 @@ def get_symbol_context(name_or_id: str) -> dict[str, Any]:
 
 @mcp.tool
 def list_boundaries(kind: str | None = None) -> list[dict[str, Any]]:
-    """List HTTP, OpenAPI, SQL, Kafka, RabbitMQ, NATS, SQS, SNS, gRPC, GraphQL, Kubernetes, infra, BPMN, DMN, artifact, SOAP, and schema boundary nodes and their edges."""
+    """List HTTP, OpenAPI, SQL, Kafka, RabbitMQ, NATS, SQS, SNS, gRPC, GraphQL, Kubernetes, infra, BPMN, DMN, artifact, SOAP, schema, Redis, MongoDB, Elasticsearch, and S3 boundary nodes and their edges."""
     return get_queries().list_boundaries(kind=kind)
 
 
 @mcp.tool
 def trace_cross_repo(name_or_id: str, depth: int = 6) -> dict[str, Any]:
-    """Trace deterministic cross-repo hops from a symbol, endpoint, table, topic, subject, queue, gRPC method, GraphQL operation, BPMN process, DMN decision, infra service, artifact, SOAP operation, or schema type."""
+    """Trace deterministic cross-repo hops from a symbol, endpoint, table, topic, subject, queue, gRPC method, GraphQL operation, BPMN process, DMN decision, infra service, artifact, SOAP operation, schema type, Redis key, MongoDB collection, Elasticsearch index, or S3 bucket."""
     return get_queries().trace_cross_repo(name_or_id, depth=depth)
 
 
 @mcp.tool
 def blast_radius(name_or_id: str, depth: int = 5) -> dict[str, Any]:
-    """Compute the cross-repo blast radius of a symbol, endpoint, table, topic, subject, queue, gRPC method, GraphQL operation, BPMN process, DMN decision, infra service, artifact, SOAP operation, or schema type."""
+    """Compute the cross-repo blast radius of a symbol, endpoint, table, topic, subject, queue, gRPC method, GraphQL operation, BPMN process, DMN decision, infra service, artifact, SOAP operation, schema type, Redis key, MongoDB collection, Elasticsearch index, or S3 bucket."""
     return get_queries().blast_radius(name_or_id, depth=depth)
 
 

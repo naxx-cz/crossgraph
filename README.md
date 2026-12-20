@@ -2,23 +2,23 @@
 
 CrossGraph is an open-source multi-repo code and system graph engine with an MCP server for AI coding agents and Kubernetes agent harnesses.
 
-It indexes many repositories into one graph: source symbols, HTTP APIs, OpenAPI / Swagger contracts, SQL tables, schema migrations, Kafka topics, RabbitMQ queues/exchanges, NATS subjects, AWS SQS/SNS destinations, gRPC methods, GraphQL operations, Kubernetes / Helm / Compose service wiring, BPMN / DMN workflows, published library artifacts, SOAP / WSDL / XSD operations, and Avro / JSON Schema contracts. Agents can then search, trace cross-repo calls, and compute blast radius before changing code.
+It indexes many repositories into one graph: source symbols, HTTP APIs, OpenAPI / Swagger contracts, SQL tables, schema migrations, Kafka topics, RabbitMQ queues/exchanges, NATS subjects, AWS SQS/SNS destinations, gRPC methods, GraphQL operations, Kubernetes / Helm / Compose service wiring, BPMN / DMN workflows, published library artifacts, SOAP / WSDL / XSD operations, Avro / JSON Schema contracts, Redis keys, MongoDB collections, Elasticsearch indices, and S3 buckets. Agents can then search, trace cross-repo calls, and compute blast radius before changing code.
 
 ## Architecture
 
 1. **Scan** reads `crossgraph.yaml` (or discovers git repos in a workspace) and walks each repository. The default scan is incremental: Git diffs and SHA-256 file hashes skip unchanged files, re-extract added or modified files, prune deleted files, and refresh cross-repo linker edges.
-2. **Extract** uses tree-sitter language plugins plus framework, SQL (`sqlglot`), messaging, gRPC / Protobuf, GraphQL, OpenAPI / Swagger, Node.js / frontend HTTP, Python / Go / .NET backend, schema-migration, infrastructure, BPMN / DMN, build-manifest artifact, SOAP / WSDL / XSD, and Avro / JSON Schema extractors.
-3. **Link** deterministically connects HTTP clients to endpoints, OpenAPI contracts to matching servers, SQL readers/writers to shared tables, Kafka/RabbitMQ/NATS/SQS/SNS producers to consumers, gRPC / GraphQL callers to shared methods and operations, env-var HTTP clients to the service named by Kubernetes, Helm, Compose, or properties, BPMN processes to delegates, task workers, messages, called processes, and DMN decisions, consumed Maven / npm / Go / PyPI / NuGet coordinates to artifacts published by repositories in the workspace, SOAP servers and clients to shared WSDL operations, and Avro / JSON Schema / XSD types to the code and Kafka producers or consumers that use them.
+2. **Extract** uses tree-sitter language plugins plus framework, SQL (`sqlglot`), messaging, gRPC / Protobuf, GraphQL, OpenAPI / Swagger, Node.js / frontend HTTP, Python / Go / .NET backend, schema-migration, infrastructure, BPMN / DMN, build-manifest artifact, SOAP / WSDL / XSD, Avro / JSON Schema, and Redis / MongoDB / Elasticsearch / S3 extractors.
+3. **Link** deterministically connects HTTP clients to endpoints, OpenAPI contracts to matching servers, SQL readers/writers to shared tables, Kafka/RabbitMQ/NATS/SQS/SNS producers to consumers, gRPC / GraphQL callers to shared methods and operations, env-var HTTP clients to the service named by Kubernetes, Helm, Compose, or properties, BPMN processes to delegates, task workers, messages, called processes, and DMN decisions, consumed Maven / npm / Go / PyPI / NuGet coordinates to artifacts published by repositories in the workspace, SOAP servers and clients to shared WSDL operations, Avro / JSON Schema / XSD types to the code and Kafka producers or consumers that use them, and Redis / MongoDB / Elasticsearch / S3 readers and writers that share the same normalized key, collection, index, or bucket.
 4. **Store** persists the graph in SQLite (default, WAL + FTS5) or PostgreSQL.
 5. **Serve** exposes CLI commands and MCP tools over stdio or Streamable HTTP.
 
 ### Graph model
 
-**Nodes:** `repository`, `file`, `symbol` (`class`, `interface`, `function`, `method`), `http_endpoint`, `http_client_call`, `db_table`, `kafka_topic`, `rabbitmq_queue`, `rabbitmq_exchange`, `nats_subject`, `sqs_queue`, `sns_topic`, `grpc_service`, `grpc_method`, `graphql_operation`, `k8s_service`, `infra_service`, `bpmn_process`, `bpmn_task_topic`, `bpmn_message`, `dmn_decision`, `artifact`, `soap_operation`, `schema_type`.
+**Nodes:** `repository`, `file`, `symbol` (`class`, `interface`, `function`, `method`), `http_endpoint`, `http_client_call`, `db_table`, `kafka_topic`, `rabbitmq_queue`, `rabbitmq_exchange`, `nats_subject`, `sqs_queue`, `sns_topic`, `grpc_service`, `grpc_method`, `graphql_operation`, `k8s_service`, `infra_service`, `bpmn_process`, `bpmn_task_topic`, `bpmn_message`, `dmn_decision`, `artifact`, `soap_operation`, `schema_type`, `redis_key`, `mongo_collection`, `elasticsearch_index`, `s3_bucket`.
 
 **Intra-repo edges:** `CONTAINS`, `DEFINES`, `CALLS`, `IMPORTS`, `INHERITS`.
 
-**Cross-repo edges:** `HTTP_CALLS`, `SQL_READS`, `SQL_WRITES`, `SQL_DEFINES`, `SQL_REFERENCES`, `KAFKA_PRODUCES`, `KAFKA_CONSUMES`, `RABBITMQ_PUBLISHES`, `RABBITMQ_CONSUMES`, `NATS_PUBLISHES`, `NATS_CONSUMES`, `SQS_SENDS`, `SQS_CONSUMES`, `SNS_PUBLISHES`, `GRPC_DEFINES`, `GRPC_IMPLEMENTS`, `GRPC_CALLS`, `GRAPHQL_DEFINES`, `GRAPHQL_RESOLVES`, `GRAPHQL_CALLS`, `OPENAPI_DEFINES`, `DEPENDS_ON`, `BPMN_DEFINES`, `BPMN_CALLS_PROCESS`, `BPMN_DELEGATES_TO`, `BPMN_PUBLISHES_TASK`, `BPMN_HANDLES_TASK`, `BPMN_STARTS_PROCESS`, `BPMN_SENDS_MESSAGE`, `BPMN_RECEIVES_MESSAGE`, `DMN_DEFINES`, `DMN_EVALUATES`, `PROVIDES_ARTIFACT`, `DEPENDS_ON_ARTIFACT`, `IMPORTS_BOM`, `SOAP_DEFINES`, `SOAP_IMPLEMENTS`, `SOAP_CALLS`, `SCHEMA_DEFINES`, `SCHEMA_USES`.
+**Cross-repo edges:** `HTTP_CALLS`, `SQL_READS`, `SQL_WRITES`, `SQL_DEFINES`, `SQL_REFERENCES`, `KAFKA_PRODUCES`, `KAFKA_CONSUMES`, `RABBITMQ_PUBLISHES`, `RABBITMQ_CONSUMES`, `NATS_PUBLISHES`, `NATS_CONSUMES`, `SQS_SENDS`, `SQS_CONSUMES`, `SNS_PUBLISHES`, `GRPC_DEFINES`, `GRPC_IMPLEMENTS`, `GRPC_CALLS`, `GRAPHQL_DEFINES`, `GRAPHQL_RESOLVES`, `GRAPHQL_CALLS`, `OPENAPI_DEFINES`, `DEPENDS_ON`, `BPMN_DEFINES`, `BPMN_CALLS_PROCESS`, `BPMN_DELEGATES_TO`, `BPMN_PUBLISHES_TASK`, `BPMN_HANDLES_TASK`, `BPMN_STARTS_PROCESS`, `BPMN_SENDS_MESSAGE`, `BPMN_RECEIVES_MESSAGE`, `DMN_DEFINES`, `DMN_EVALUATES`, `PROVIDES_ARTIFACT`, `DEPENDS_ON_ARTIFACT`, `IMPORTS_BOM`, `SOAP_DEFINES`, `SOAP_IMPLEMENTS`, `SOAP_CALLS`, `SCHEMA_DEFINES`, `SCHEMA_USES`, `REDIS_READS`, `REDIS_WRITES`, `REDIS_PUBLISHES`, `REDIS_SUBSCRIBES`, `MONGO_READS`, `MONGO_WRITES`, `ELASTICSEARCH_READS`, `ELASTICSEARCH_WRITES`, `S3_READS`, `S3_WRITES`.
 
 Language grammars are loaded optionally. If a grammar package is missing, CrossGraph skips that language and continues.
 
@@ -180,6 +180,34 @@ Artifact extractors live in `src/crossgraph/extract/artifacts.py` with parsers u
 
 Contract extractors live under `src/crossgraph/extract/contracts/` (`soap.py`, `schemas.py`). SOAP operations are keyed by `<service_or_portType>/<operation>` when a WSDL port type or JAX-WS / WCF service name is known, otherwise `{namespace}<localPart>` for Spring-WS payload roots. The linker aliases `{namespace}<localPart>`, request-element names, and `soapAction` values onto the unique WSDL definition so contract, server, and client repositories meet on the same `soap_operation`. Avro and JSON Schema nodes use canonical keys, and code that imports generated records — especially Kafka producers and consumers — emits `SCHEMA_USES` so changing an `.avsc` file shows downstream topics and repositories in `blast_radius`.
 
+### NoSQL, Cache & Object Storage support
+
+| Stack | Languages | Read | Write / publish | Graph nodes |
+| --- | --- | --- | --- | --- |
+| Spring Redis / Cache | Java, Kotlin | `RedisTemplate` / `StringRedisTemplate` `opsForValue().get`, `opsForHash().get`, `@Cacheable` | `opsForValue().set`, `opsForHash().put`, `delete`, `convertAndSend`, `@CachePut`, `@CacheEvict` | `redis_key` |
+| Redisson | Java, Kotlin | `getBucket`, `getMap` | bucket / map mutations, `getTopic` publish | `redis_key` |
+| Lettuce / Jedis | Java, Kotlin | `get` | `set`, `publish`, `subscribe` | `redis_key` |
+| redis-py / redis.asyncio | Python | `get`, `hget`, `xread` | `set`, `hset`, `delete`, `publish`, `subscribe`, `xadd` | `redis_key` |
+| ioredis / node-redis | JS, TS | `get`, `hget` | `set`, `hset`, `del`, `publish`, `subscribe` | `redis_key` |
+| go-redis | Go | `Get`, `HGet` | `Set`, `HSet`, `Publish`, `Subscribe` | `redis_key` |
+| StackExchange.Redis | C# | `StringGet`, `HashGet` | `StringSet`, `HashSet`, `KeyDelete`, `Publish`, `Subscribe` | `redis_key` |
+| Spring Data MongoDB | Java, Kotlin | `@Document(collection=...)`, `mongoTemplate.find`, `getCollection` | `mongoTemplate.save` / `insert` / `updateFirst` / `remove` | `mongo_collection` |
+| pymongo / Motor | Python | `db["collection"].find`, `get_collection` | `insert_one`, `update_one`, `delete_one` | `mongo_collection` |
+| Mongoose / native driver | JS, TS | `mongoose.model(..., "collection")`, `@Schema({ collection })`, `db.collection` | model writes on the same collection | `mongo_collection` |
+| mongo-go-driver | Go | `db.Collection("...")` | collection writes | `mongo_collection` |
+| MongoDB C# driver | C# | `GetCollection<T>("...")` | collection writes | `mongo_collection` |
+| Spring Data Elasticsearch | Java, Kotlin | `@Document(indexName=...)`, `search` with `.index("...")` | `index` / `update` / `delete` | `elasticsearch_index` |
+| elasticsearch-py | Python | `es.search(index="...")` | `es.index` / `update` / `delete` | `elasticsearch_index` |
+| Elasticsearch JS client | JS, TS | `client.search({ index })` | `client.index` / `update` / `delete` | `elasticsearch_index` |
+| go-elasticsearch | Go | `es.Search(es.Search.WithIndex("..."))` | `es.Index("...", ...)` | `elasticsearch_index` |
+| AWS SDK v2 S3 | Java, Kotlin | `GetObjectRequest.builder().bucket("...")` | `PutObjectRequest` / `DeleteObjectRequest` | `s3_bucket` |
+| boto3 S3 | Python | `get_object`, `download_file` | `put_object`, `upload_file` | `s3_bucket` |
+| AWS SDK v3 S3 | JS, TS | `GetObjectCommand({ Bucket })` | `PutObjectCommand` / `DeleteObjectCommand` | `s3_bucket` |
+| AWS SDK v2 S3 | Go | `&s3.GetObjectInput{Bucket: aws.String("...")}` | `&s3.PutObjectInput{Bucket: ...}` | `s3_bucket` |
+| AWS SDK for .NET S3 | C# | `GetObjectRequest { BucketName = "..." }` | `PutObjectRequest { BucketName = "..." }` | `s3_bucket` |
+
+Datastore extractors live under `src/crossgraph/extract/datastores/` (`redis.py`, `mongo.py`, `elasticsearch.py`, `s3.py`). Redis keys normalize interpolated or concatenated segments to `{}` (`"order:" + id`, `` `order:${id}` ``, and `f"order:{id}"` all become `order:{}`) so readers and writers meet across repositories. Pub/sub channels are keyed as `channel:<name>`. Shared collection, index, and bucket names use the literal identifier from annotations or client calls. These four boundary kinds are visible in `list_boundaries`, `trace_cross_repo`, and `blast_radius`.
+
 ## Quickstart
 
 Requires Python 3.12+ and [uv](https://docs.astral.sh/uv/).
@@ -219,11 +247,11 @@ The first `crossgraph scan` indexes every configured repository and records per-
 - Git repositories use `git diff --name-status <last_commit_sha>..HEAD` and `git status --porcelain`, falling back to content hashes after a force-push, shallow clone, or missing commit.
 - Non-git folders compare SHA-256 hashes.
 - Unchanged files are skipped. Added or modified files are re-extracted after the previous nodes and edges for that file are removed. Deleted files drop their symbols, boundaries, and stale cross-repo edges.
-- Cross-repo linking is recomputed from the current boundary nodes so `HTTP_CALLS`, messaging, OpenAPI, infra, BPMN, artifact, SOAP, and schema links stay consistent.
+- Cross-repo linking is recomputed from the current boundary nodes so `HTTP_CALLS`, messaging, OpenAPI, infra, BPMN, artifact, SOAP, schema, Redis, MongoDB, Elasticsearch, and S3 links stay consistent.
 
 `--full` rebuilds the graph from scratch. `--repo <name>` (repeatable) reindexes only the named repositories. Scan output includes `repos_scanned`, `files_added`, `files_modified`, `files_deleted`, `files_unchanged`, `duration_ms`, and `incremental`.
 
-Ready-made fixtures live in `tests/fixtures/multi-repo`, `tests/fixtures/jvm-multi-repo`, `tests/fixtures/messaging-multi-repo`, `tests/fixtures/rpc-multi-repo`, `tests/fixtures/web-multi-repo`, `tests/fixtures/backends-multi-repo`, `tests/fixtures/infra-multi-repo`, `tests/fixtures/bpmn-multi-repo`, `tests/fixtures/artifacts-multi-repo`, and `tests/fixtures/contracts-multi-repo`.
+Ready-made fixtures live in `tests/fixtures/multi-repo`, `tests/fixtures/jvm-multi-repo`, `tests/fixtures/messaging-multi-repo`, `tests/fixtures/rpc-multi-repo`, `tests/fixtures/web-multi-repo`, `tests/fixtures/backends-multi-repo`, `tests/fixtures/infra-multi-repo`, `tests/fixtures/bpmn-multi-repo`, `tests/fixtures/artifacts-multi-repo`, `tests/fixtures/contracts-multi-repo`, and `tests/fixtures/datastores-multi-repo`.
 
 ```bash
 uv run crossgraph scan --config tests/fixtures/multi-repo/crossgraph.yaml --workspace tests/fixtures/multi-repo
@@ -289,7 +317,7 @@ When the server is started with `--readonly`, `/reindex` and `/webhooks/git` ret
 | `list_repos` | Indexed repositories and counts |
 | `search_symbols` | Search symbols and related nodes |
 | `get_symbol_context` | Node, file, neighbors, and edges |
-| `list_boundaries` | HTTP, OpenAPI, SQL, Kafka, RabbitMQ, NATS, SQS, SNS, gRPC, GraphQL, Kubernetes, infra, BPMN, DMN, artifact, SOAP, and schema boundaries |
+| `list_boundaries` | HTTP, OpenAPI, SQL, Kafka, RabbitMQ, NATS, SQS, SNS, gRPC, GraphQL, Kubernetes, infra, BPMN, DMN, artifact, SOAP, schema, Redis, MongoDB, Elasticsearch, and S3 boundaries |
 | `trace_cross_repo` | Cross-repo hops from a node |
 | `blast_radius` | Downstream/upstream impact across repos |
 
