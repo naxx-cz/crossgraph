@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/schemas/order.json",
+  "title": "Order",
+  "type": "object",
+  "properties": {
+    "id": {"type": "string"},
+    "sku": {"type": "string"},
+    "shipTo": {"$ref": "address.schema.json"}
+  }
+}

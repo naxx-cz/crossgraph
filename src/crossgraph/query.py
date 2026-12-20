@@ -28,6 +28,8 @@ BOUNDARY_NODE_KINDS = {
     NodeKind.BPMN_MESSAGE,
     NodeKind.DMN_DECISION,
     NodeKind.ARTIFACT,
+    NodeKind.SOAP_OPERATION,
+    NodeKind.SCHEMA_TYPE,
 }
 
 
@@ -159,6 +161,8 @@ class QueryService:
                 NodeKind.BPMN_MESSAGE,
                 NodeKind.DMN_DECISION,
                 NodeKind.ARTIFACT,
+                NodeKind.SOAP_OPERATION,
+                NodeKind.SCHEMA_TYPE,
             }:
                 by_repo["_shared"].append(node.to_dict())
         return {
@@ -198,6 +202,8 @@ class QueryService:
             NodeKind.BPMN_MESSAGE: 1,
             NodeKind.DMN_DECISION: 1,
             NodeKind.ARTIFACT: 1,
+            NodeKind.SOAP_OPERATION: 1,
+            NodeKind.SCHEMA_TYPE: 1,
             NodeKind.HTTP_CLIENT_CALL: 2,
             NodeKind.FILE: 3,
             NodeKind.REPOSITORY: 4,

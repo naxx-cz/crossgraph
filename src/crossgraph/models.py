@@ -30,6 +30,8 @@ class NodeKind(StrEnum):
     BPMN_MESSAGE = "bpmn_message"
     DMN_DECISION = "dmn_decision"
     ARTIFACT = "artifact"
+    SOAP_OPERATION = "soap_operation"
+    SCHEMA_TYPE = "schema_type"
 
 
 class SymbolKind(StrEnum):
@@ -80,6 +82,11 @@ class EdgeKind(StrEnum):
     PROVIDES_ARTIFACT = "PROVIDES_ARTIFACT"
     DEPENDS_ON_ARTIFACT = "DEPENDS_ON_ARTIFACT"
     IMPORTS_BOM = "IMPORTS_BOM"
+    SOAP_DEFINES = "SOAP_DEFINES"
+    SOAP_IMPLEMENTS = "SOAP_IMPLEMENTS"
+    SOAP_CALLS = "SOAP_CALLS"
+    SCHEMA_DEFINES = "SCHEMA_DEFINES"
+    SCHEMA_USES = "SCHEMA_USES"
 
 
 INTRA_REPO_EDGES = frozenset(
@@ -129,6 +136,11 @@ BOUNDARY_EDGES = frozenset(
         EdgeKind.PROVIDES_ARTIFACT,
         EdgeKind.DEPENDS_ON_ARTIFACT,
         EdgeKind.IMPORTS_BOM,
+        EdgeKind.SOAP_DEFINES,
+        EdgeKind.SOAP_IMPLEMENTS,
+        EdgeKind.SOAP_CALLS,
+        EdgeKind.SCHEMA_DEFINES,
+        EdgeKind.SCHEMA_USES,
     }
 )
 
@@ -151,6 +163,8 @@ SHARED_BOUNDARY_KINDS = frozenset(
         NodeKind.BPMN_MESSAGE,
         NodeKind.DMN_DECISION,
         NodeKind.ARTIFACT,
+        NodeKind.SOAP_OPERATION,
+        NodeKind.SCHEMA_TYPE,
     }
 )
 

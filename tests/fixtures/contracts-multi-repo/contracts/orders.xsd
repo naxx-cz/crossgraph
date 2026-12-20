@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           targetNamespace="http://example.com/orders"
+           xmlns:tns="http://example.com/orders"
+           elementFormDefault="qualified">
+  <xs:element name="GetOrderRequest" type="tns:GetOrderRequestType"/>
+  <xs:element name="GetOrderResponse" type="tns:Order"/>
+  <xs:complexType name="GetOrderRequestType">
+    <xs:sequence>
+      <xs:element name="id" type="xs:string"/>
+    </xs:sequence>
+  </xs:complexType>
+  <xs:complexType name="Order">
+    <xs:sequence>
+      <xs:element name="id" type="xs:string"/>
+      <xs:element name="sku" type="xs:string"/>
+    </xs:sequence>
+  </xs:complexType>
+  <xs:simpleType name="OrderStatus">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="NEW"/>
+      <xs:enumeration value="SHIPPED"/>
+    </xs:restriction>
+  </xs:simpleType>
+</xs:schema>

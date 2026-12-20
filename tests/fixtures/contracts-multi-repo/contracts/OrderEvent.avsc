@@ -1,0 +1,10 @@
+{
+  "type": "record",
+  "name": "OrderEvent",
+  "namespace": "com.example.orders",
+  "fields": [
+    {"name": "id", "type": "string"},
+    {"name": "sku", "type": "string"},
+    {"name": "shipTo", "type": "com.example.orders.Address"}
+  ]
+}

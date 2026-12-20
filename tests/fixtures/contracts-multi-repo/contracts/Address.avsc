@@ -1,0 +1,9 @@
+{
+  "type": "record",
+  "name": "Address",
+  "namespace": "com.example.orders",
+  "fields": [
+    {"name": "city", "type": "string"},
+    {"name": "zip", "type": "string"}
+  ]
+}

@@ -618,6 +618,11 @@ def _is_linker_edge(row: Any) -> bool:
         str(EdgeKind.PROVIDES_ARTIFACT),
         str(EdgeKind.DEPENDS_ON_ARTIFACT),
         str(EdgeKind.IMPORTS_BOM),
+        str(EdgeKind.SOAP_DEFINES),
+        str(EdgeKind.SOAP_IMPLEMENTS),
+        str(EdgeKind.SOAP_CALLS),
+        str(EdgeKind.SCHEMA_DEFINES),
+        str(EdgeKind.SCHEMA_USES),
     }:
         return True
     return bool(extra.get("caller") and kind == str(EdgeKind.HTTP_CALLS))
