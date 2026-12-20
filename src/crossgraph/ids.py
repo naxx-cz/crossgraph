@@ -110,6 +110,15 @@ def artifact_id(coordinate: str) -> str:
     return f"artifact:{coordinate.strip()}"
 
 
+def scip_symbol_id(canonical_symbol: str) -> str:
+    canonical = canonical_symbol.strip()
+    raw = f"scip_symbol:{canonical}"
+    if len(raw) <= 512:
+        return raw
+    digest = hashlib.sha1(canonical.encode("utf-8")).hexdigest()[:16]
+    return f"scip_symbol:{digest}:{canonical[:480]}"
+
+
 def soap_operation_key(
     *,
     service: str | None = None,

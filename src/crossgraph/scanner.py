@@ -17,6 +17,7 @@ from crossgraph.extract.pipeline import (
 from crossgraph.incremental import detect_repo_changes
 from crossgraph.linker import link_graph
 from crossgraph.models import Graph
+from crossgraph.scip.importer import import_configured_scip
 from crossgraph.store import GraphStore, load_graph, open_store
 
 
@@ -105,6 +106,7 @@ def reindex_workspace(
         stats.files_added = sum(len(list_indexable_files(repo, config.ignore)) for repo in selected)
         stats.duration_ms = int((time.perf_counter() - started) * 1000)
         store.update_counts(_scan_meta(config, stats))
+        graph = _ingest_configured_scip(store, config, selected, graph)
         return ScanOutcome(graph=graph, store=store, stats=stats)
 
     if not has_graph:
@@ -122,6 +124,7 @@ def reindex_workspace(
         stats.incremental = not full
         stats.duration_ms = int((time.perf_counter() - started) * 1000)
         store.update_counts(_scan_meta(config, stats))
+        graph = _ingest_configured_scip(store, config, selected, graph)
         return ScanOutcome(graph=graph, store=store, stats=stats)
 
     mutated = False
@@ -151,6 +154,7 @@ def reindex_workspace(
 
     stats.duration_ms = int((time.perf_counter() - started) * 1000)
     store.update_counts(_scan_meta(config, stats))
+    graph = _ingest_configured_scip(store, config, selected, graph)
     return ScanOutcome(graph=graph, store=store, stats=stats)
 
 
@@ -255,6 +259,18 @@ def _scan_meta(config: CrossGraphConfig, stats: ScanStats) -> dict[str, Any]:
         "scanned_at": datetime.now(UTC).isoformat(),
         "scan": stats.to_dict(),
     }
+
+
+def _ingest_configured_scip(
+    store: GraphStore,
+    config: CrossGraphConfig,
+    selected: list[RepoConfig],
+    graph: Graph,
+) -> Graph:
+    imported = import_configured_scip(store, config, repos=[repo.name for repo in selected])
+    if imported:
+        return load_graph(store)
+    return graph
 
 
 def _strip_linker_edges(graph: Graph) -> None:

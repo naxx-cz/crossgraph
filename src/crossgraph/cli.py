@@ -108,6 +108,34 @@ def scan(
     )
 
 
+@app.command("import-scip")
+def import_scip(
+    path: Path = typer.Argument(..., help="Path to a .scip file or a directory of <repo>.scip indexes."),
+    repo: str | None = typer.Option(None, "--repo", help="Repository name that owns this SCIP index."),
+    config: Path | None = typer.Option(None, "--config", "-c", help="Path to crossgraph.yaml."),
+    workspace: Path = typer.Option(Path("."), "--workspace", "-w", help="Workspace directory."),
+    db_url: str | None = typer.Option(None, "--db-url", help="SQLAlchemy database URL."),
+) -> None:
+    """Import a SCIP index and persist compiler-grade symbol edges."""
+    from crossgraph.scip.importer import import_scip_path
+
+    loaded = load_config(config_path=config, workspace=workspace.resolve())
+    store = open_store(loaded.resolved_db_url(db_url), readonly=False)
+    try:
+        results = import_scip_path(store, path, repo_name=repo, config=loaded)
+    except (FileNotFoundError, ValueError) as exc:
+        store.close()
+        raise typer.BadParameter(str(exc)) from exc
+    payload = {
+        "imported": [item.to_dict() for item in results],
+        "db_url": store.db_url,
+        "nodes": len(store.list_nodes()),
+        "edges": len(store.list_edges()),
+    }
+    store.close()
+    _print(payload, as_json=True)
+
+
 @app.command()
 def search(
     query: str = typer.Argument(..., help="Search query."),

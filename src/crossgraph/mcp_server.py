@@ -28,7 +28,7 @@ mcp = FastMCP(
         "NATS, SQS, SNS, gRPC, GraphQL, OpenAPI, schema migrations, Kubernetes / Helm / Compose wiring, "
         "BPMN / DMN workflows, published library artifacts, SOAP / WSDL operations, "
         "Avro / JSON Schema / XSD contracts, Redis keys, MongoDB collections, "
-        "Elasticsearch indices, and S3 buckets."
+        "Elasticsearch indices, S3 buckets, and optional SCIP compiler symbols."
     ),
 )
 
@@ -91,7 +91,7 @@ def _readonly_response() -> JSONResponse:
     return JSONResponse(
         {
             "status": "error",
-            "detail": "CrossGraph server is in read-only mode; /reindex and /webhooks/git are disabled.",
+            "detail": "CrossGraph server is in read-only mode; /reindex, /import-scip, and /webhooks/git are disabled.",
         },
         status_code=403,
     )
@@ -236,6 +236,57 @@ async def reindex(request: Request) -> JSONResponse:
     return JSONResponse(result)
 
 
+@mcp.custom_route("/import-scip", methods=["POST"])
+async def import_scip_route(request: Request) -> JSONResponse:
+    if _READONLY or (_STORE is not None and _STORE.readonly):
+        return _readonly_response()
+    auth_error = _check_reindex_auth(request)
+    if auth_error is not None:
+        return auth_error
+    raw = await request.body()
+    payload: dict[str, Any] = {}
+    if raw:
+        try:
+            loaded = json.loads(raw.decode("utf-8"))
+        except json.JSONDecodeError:
+            return JSONResponse({"status": "error", "detail": "Invalid JSON body."}, status_code=400)
+        if isinstance(loaded, dict):
+            payload = loaded
+    from crossgraph.scip.importer import import_configured_scip, import_scip_path
+
+    config = _runtime_config()
+    db_url = _DB_URL or config.resolved_db_url()
+    store = open_store(db_url, readonly=False)
+    try:
+        path = payload.get("path")
+        repo = payload.get("repo")
+        if path:
+            results = import_scip_path(
+                store,
+                str(path),
+                repo_name=str(repo) if repo else None,
+                config=config,
+            )
+        else:
+            repos = payload.get("repos")
+            selected = repos if isinstance(repos, list) else None
+            results = import_configured_scip(store, config, repos=selected)
+        if _STORE is not None:
+            get_queries()
+        return JSONResponse(
+            {
+                "status": "ok",
+                "imported": [item.to_dict() for item in results],
+                "nodes": len(store.list_nodes()),
+                "edges": len(store.list_edges()),
+            }
+        )
+    except (FileNotFoundError, ValueError) as exc:
+        return JSONResponse({"status": "error", "detail": str(exc)}, status_code=400)
+    finally:
+        store.close()
+
+
 @mcp.custom_route("/webhooks/git", methods=["POST"])
 async def git_webhook(request: Request) -> JSONResponse:
     if _READONLY or (_STORE is not None and _STORE.readonly):
@@ -306,19 +357,19 @@ def get_symbol_context(name_or_id: str) -> dict[str, Any]:
 
 @mcp.tool
 def list_boundaries(kind: str | None = None) -> list[dict[str, Any]]:
-    """List HTTP, OpenAPI, SQL, Kafka, RabbitMQ, NATS, SQS, SNS, gRPC, GraphQL, Kubernetes, infra, BPMN, DMN, artifact, SOAP, schema, Redis, MongoDB, Elasticsearch, and S3 boundary nodes and their edges."""
+    """List HTTP, OpenAPI, SQL, Kafka, RabbitMQ, NATS, SQS, SNS, gRPC, GraphQL, Kubernetes, infra, BPMN, DMN, artifact, SOAP, schema, Redis, MongoDB, Elasticsearch, S3, and SCIP boundary nodes and their edges."""
     return get_queries().list_boundaries(kind=kind)
 
 
 @mcp.tool
 def trace_cross_repo(name_or_id: str, depth: int = 6) -> dict[str, Any]:
-    """Trace deterministic cross-repo hops from a symbol, endpoint, table, topic, subject, queue, gRPC method, GraphQL operation, BPMN process, DMN decision, infra service, artifact, SOAP operation, schema type, Redis key, MongoDB collection, Elasticsearch index, or S3 bucket."""
+    """Trace deterministic cross-repo hops from a symbol, endpoint, table, topic, subject, queue, gRPC method, GraphQL operation, BPMN process, DMN decision, infra service, artifact, SOAP operation, schema type, Redis key, MongoDB collection, Elasticsearch index, S3 bucket, or SCIP symbol."""
     return get_queries().trace_cross_repo(name_or_id, depth=depth)
 
 
 @mcp.tool
 def blast_radius(name_or_id: str, depth: int = 5) -> dict[str, Any]:
-    """Compute the cross-repo blast radius of a symbol, endpoint, table, topic, subject, queue, gRPC method, GraphQL operation, BPMN process, DMN decision, infra service, artifact, SOAP operation, schema type, Redis key, MongoDB collection, Elasticsearch index, or S3 bucket."""
+    """Compute the cross-repo blast radius of a symbol, endpoint, table, topic, subject, queue, gRPC method, GraphQL operation, BPMN process, DMN decision, infra service, artifact, SOAP operation, schema type, Redis key, MongoDB collection, Elasticsearch index, S3 bucket, or SCIP symbol."""
     return get_queries().blast_radius(name_or_id, depth=depth)
 
 

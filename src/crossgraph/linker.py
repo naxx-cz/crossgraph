@@ -1,4 +1,4 @@
-"""Deterministic cross-repo linker for HTTP, SQL, messaging, gRPC, GraphQL, OpenAPI, infra, BPMN, DMN, artifacts, SOAP, schemas, Redis, MongoDB, Elasticsearch, and S3."""
+"""Deterministic cross-repo linker for HTTP, SQL, messaging, gRPC, GraphQL, OpenAPI, infra, BPMN, DMN, artifacts, SOAP, schemas, Redis, MongoDB, Elasticsearch, S3, and SCIP symbols."""
 
 from __future__ import annotations
 
@@ -23,6 +23,7 @@ def link_graph(graph: Graph) -> Graph:
     _link_artifacts(graph)
     _link_soap(graph)
     _link_schemas(graph)
+    _link_scip(graph)
     return graph
 
 
@@ -659,6 +660,23 @@ def _unique_nodes(nodes: list[Node]) -> list[Node]:
             seen.add(node.id)
             unique.append(node)
     return unique
+
+
+def _link_scip(graph: Graph) -> None:
+    """Merge SCIP symbols that share a canonical identifier across versions."""
+    by_canonical: dict[str, list[Node]] = defaultdict(list)
+    for node in graph.nodes.values():
+        if node.kind != NodeKind.SCIP_SYMBOL:
+            continue
+        canonical = str(node.extra.get("canonical_symbol") or node.qualified_name)
+        if canonical:
+            by_canonical[canonical].append(node)
+    for group in by_canonical.values():
+        if len(group) < 2:
+            continue
+        canonical_node = group[0]
+        for node in group[1:]:
+            _rewrite_node(graph, node, canonical_node)
 
 
 def _rewrite_node(graph: Graph, old: Node, canonical: Node) -> None:
