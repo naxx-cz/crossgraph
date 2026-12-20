@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:activiti="http://activiti.org/bpmn"
+             targetNamespace="http://www.activiti.org/processdef">
+  <process id="activiti-order" name="Activiti Order" isExecutable="true">
+    <serviceTask id="pay" activiti:class="com.example.activiti.PayDelegate"/>
+    <serviceTask id="notify" activiti:delegateExpression="${activitiNotifyDelegate}"/>
+    <serviceTask id="external" activiti:topic="activiti-work"/>
+  </process>
+</definitions>

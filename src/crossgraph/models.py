@@ -25,6 +25,10 @@ class NodeKind(StrEnum):
     GRAPHQL_OPERATION = "graphql_operation"
     K8S_SERVICE = "k8s_service"
     INFRA_SERVICE = "infra_service"
+    BPMN_PROCESS = "bpmn_process"
+    BPMN_TASK_TOPIC = "bpmn_task_topic"
+    BPMN_MESSAGE = "bpmn_message"
+    DMN_DECISION = "dmn_decision"
 
 
 class SymbolKind(StrEnum):
@@ -62,6 +66,16 @@ class EdgeKind(StrEnum):
     SQL_DEFINES = "SQL_DEFINES"
     SQL_REFERENCES = "SQL_REFERENCES"
     DEPENDS_ON = "DEPENDS_ON"
+    BPMN_DEFINES = "BPMN_DEFINES"
+    BPMN_CALLS_PROCESS = "BPMN_CALLS_PROCESS"
+    BPMN_DELEGATES_TO = "BPMN_DELEGATES_TO"
+    BPMN_PUBLISHES_TASK = "BPMN_PUBLISHES_TASK"
+    BPMN_HANDLES_TASK = "BPMN_HANDLES_TASK"
+    BPMN_STARTS_PROCESS = "BPMN_STARTS_PROCESS"
+    BPMN_SENDS_MESSAGE = "BPMN_SENDS_MESSAGE"
+    BPMN_RECEIVES_MESSAGE = "BPMN_RECEIVES_MESSAGE"
+    DMN_DEFINES = "DMN_DEFINES"
+    DMN_EVALUATES = "DMN_EVALUATES"
 
 
 INTRA_REPO_EDGES = frozenset(
@@ -98,6 +112,16 @@ BOUNDARY_EDGES = frozenset(
         EdgeKind.SQL_DEFINES,
         EdgeKind.SQL_REFERENCES,
         EdgeKind.DEPENDS_ON,
+        EdgeKind.BPMN_DEFINES,
+        EdgeKind.BPMN_CALLS_PROCESS,
+        EdgeKind.BPMN_DELEGATES_TO,
+        EdgeKind.BPMN_PUBLISHES_TASK,
+        EdgeKind.BPMN_HANDLES_TASK,
+        EdgeKind.BPMN_STARTS_PROCESS,
+        EdgeKind.BPMN_SENDS_MESSAGE,
+        EdgeKind.BPMN_RECEIVES_MESSAGE,
+        EdgeKind.DMN_DEFINES,
+        EdgeKind.DMN_EVALUATES,
     }
 )
 
@@ -115,6 +139,10 @@ SHARED_BOUNDARY_KINDS = frozenset(
         NodeKind.GRAPHQL_OPERATION,
         NodeKind.K8S_SERVICE,
         NodeKind.INFRA_SERVICE,
+        NodeKind.BPMN_PROCESS,
+        NodeKind.BPMN_TASK_TOPIC,
+        NodeKind.BPMN_MESSAGE,
+        NodeKind.DMN_DECISION,
     }
 )
 

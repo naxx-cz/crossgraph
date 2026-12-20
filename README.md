@@ -2,23 +2,23 @@
 
 CrossGraph is an open-source multi-repo code and system graph engine with an MCP server for AI coding agents and Kubernetes agent harnesses.
 
-It indexes many repositories into one graph: source symbols, HTTP APIs, OpenAPI / Swagger contracts, SQL tables, schema migrations, Kafka topics, RabbitMQ queues/exchanges, NATS subjects, AWS SQS/SNS destinations, gRPC methods, GraphQL operations, and Kubernetes / Helm / Compose service wiring. Agents can then search, trace cross-repo calls, and compute blast radius before changing code.
+It indexes many repositories into one graph: source symbols, HTTP APIs, OpenAPI / Swagger contracts, SQL tables, schema migrations, Kafka topics, RabbitMQ queues/exchanges, NATS subjects, AWS SQS/SNS destinations, gRPC methods, GraphQL operations, Kubernetes / Helm / Compose service wiring, and BPMN / DMN workflows. Agents can then search, trace cross-repo calls, and compute blast radius before changing code.
 
 ## Architecture
 
 1. **Scan** reads `crossgraph.yaml` (or discovers git repos in a workspace) and walks each repository.
-2. **Extract** uses tree-sitter language plugins plus framework, SQL (`sqlglot`), messaging, gRPC / Protobuf, GraphQL, OpenAPI / Swagger, Node.js / frontend HTTP, Python / Go / .NET backend, schema-migration, and infrastructure extractors.
-3. **Link** deterministically connects HTTP clients to endpoints, OpenAPI contracts to matching servers, SQL readers/writers to shared tables, Kafka/RabbitMQ/NATS/SQS/SNS producers to consumers, gRPC / GraphQL callers to shared methods and operations, and env-var HTTP clients to the service named by Kubernetes, Helm, Compose, or properties.
+2. **Extract** uses tree-sitter language plugins plus framework, SQL (`sqlglot`), messaging, gRPC / Protobuf, GraphQL, OpenAPI / Swagger, Node.js / frontend HTTP, Python / Go / .NET backend, schema-migration, infrastructure, and BPMN / DMN extractors.
+3. **Link** deterministically connects HTTP clients to endpoints, OpenAPI contracts to matching servers, SQL readers/writers to shared tables, Kafka/RabbitMQ/NATS/SQS/SNS producers to consumers, gRPC / GraphQL callers to shared methods and operations, env-var HTTP clients to the service named by Kubernetes, Helm, Compose, or properties, and BPMN processes to delegates, task workers, messages, called processes, and DMN decisions.
 4. **Store** persists the graph in SQLite (default, WAL + FTS5) or PostgreSQL.
 5. **Serve** exposes CLI commands and MCP tools over stdio or Streamable HTTP.
 
 ### Graph model
 
-**Nodes:** `repository`, `file`, `symbol` (`class`, `interface`, `function`, `method`), `http_endpoint`, `http_client_call`, `db_table`, `kafka_topic`, `rabbitmq_queue`, `rabbitmq_exchange`, `nats_subject`, `sqs_queue`, `sns_topic`, `grpc_service`, `grpc_method`, `graphql_operation`, `k8s_service`, `infra_service`.
+**Nodes:** `repository`, `file`, `symbol` (`class`, `interface`, `function`, `method`), `http_endpoint`, `http_client_call`, `db_table`, `kafka_topic`, `rabbitmq_queue`, `rabbitmq_exchange`, `nats_subject`, `sqs_queue`, `sns_topic`, `grpc_service`, `grpc_method`, `graphql_operation`, `k8s_service`, `infra_service`, `bpmn_process`, `bpmn_task_topic`, `bpmn_message`, `dmn_decision`.
 
 **Intra-repo edges:** `CONTAINS`, `DEFINES`, `CALLS`, `IMPORTS`, `INHERITS`.
 
-**Cross-repo edges:** `HTTP_CALLS`, `SQL_READS`, `SQL_WRITES`, `SQL_DEFINES`, `SQL_REFERENCES`, `KAFKA_PRODUCES`, `KAFKA_CONSUMES`, `RABBITMQ_PUBLISHES`, `RABBITMQ_CONSUMES`, `NATS_PUBLISHES`, `NATS_CONSUMES`, `SQS_SENDS`, `SQS_CONSUMES`, `SNS_PUBLISHES`, `GRPC_DEFINES`, `GRPC_IMPLEMENTS`, `GRPC_CALLS`, `GRAPHQL_DEFINES`, `GRAPHQL_RESOLVES`, `GRAPHQL_CALLS`, `OPENAPI_DEFINES`, `DEPENDS_ON`.
+**Cross-repo edges:** `HTTP_CALLS`, `SQL_READS`, `SQL_WRITES`, `SQL_DEFINES`, `SQL_REFERENCES`, `KAFKA_PRODUCES`, `KAFKA_CONSUMES`, `RABBITMQ_PUBLISHES`, `RABBITMQ_CONSUMES`, `NATS_PUBLISHES`, `NATS_CONSUMES`, `SQS_SENDS`, `SQS_CONSUMES`, `SNS_PUBLISHES`, `GRPC_DEFINES`, `GRPC_IMPLEMENTS`, `GRPC_CALLS`, `GRAPHQL_DEFINES`, `GRAPHQL_RESOLVES`, `GRAPHQL_CALLS`, `OPENAPI_DEFINES`, `DEPENDS_ON`, `BPMN_DEFINES`, `BPMN_CALLS_PROCESS`, `BPMN_DELEGATES_TO`, `BPMN_PUBLISHES_TASK`, `BPMN_HANDLES_TASK`, `BPMN_STARTS_PROCESS`, `BPMN_SENDS_MESSAGE`, `BPMN_RECEIVES_MESSAGE`, `DMN_DEFINES`, `DMN_EVALUATES`.
 
 Language grammars are loaded optionally. If a grammar package is missing, CrossGraph skips that language and continues.
 
@@ -136,6 +136,18 @@ Python, Go, and .NET extractors live under `src/crossgraph/extract/backends/` an
 
 Migration extractors live in `src/crossgraph/extract/migrations.py`. Kubernetes, Helm, Compose, and properties wiring live in `src/crossgraph/extract/infra.py`. When an HTTP client uses a host, env var, or config key such as `ORDER_SERVICE_URL`, `services.order.url`, or `${ORDER_API}`, the linker resolves that key through K8s / Helm / Compose / properties maps and prefers the matching target repository even if several services expose the same path.
 
+### BPMN 2.0 & DMN workflow support
+
+| Stack | Files / languages | Process / decision model | Code integration | Graph nodes |
+| --- | --- | --- | --- | --- |
+| Flowable BPMN | `.bpmn`, `.bpmn20.xml` | `process`, `callActivity`, `message` / `signal`, `flowable:class`, `delegateExpression`, `flowable:topic` | Java / Kotlin `JavaDelegate`, `@FlowableExternalWorker`, `runtimeService.startProcessInstanceByKey` | `bpmn_process`, `bpmn_task_topic`, `bpmn_message` |
+| Camunda 7 BPMN | `.bpmn`, `.bpmn20.xml` | `camunda:class`, `camunda:delegateExpression`, `camunda:topic`, `camunda:decisionRef` | `@ExternalTaskSubscription`, `externalTaskClient.subscribe` | `bpmn_process`, `bpmn_task_topic` |
+| Activiti BPMN | `.bpmn`, `.bpmn20.xml` | `activiti:class`, `activiti:delegateExpression`, `activiti:topic` | `JavaDelegate` / `ActivityBehavior` | `bpmn_process`, `bpmn_task_topic` |
+| Camunda 8 / Zeebe | `.bpmn` | `zeebe:taskDefinition`, `zeebe:calledElement`, `zeebe:calledDecision`, `zeebe:subscription` | Java / Kotlin `@JobWorker` / `@ZeebeWorker`, JS `zeebe-node` / `@camunda8/sdk`, Python `pyzeebe`, Go `zeebe-go` | `bpmn_process`, `bpmn_task_topic`, `bpmn_message`, `dmn_decision` |
+| DMN 1.1+ | `.dmn`, `.dmn11.xml` | `decision`, `informationRequirement` / `requiredDecision` | Flowable / Camunda `decisionKey` / `evaluateDecisionTableByKey`, Zeebe `decisionId` | `dmn_decision` |
+
+BPMN and DMN extractors live under `src/crossgraph/extract/bpmn/`. Process nodes are keyed by the BPMN `process` `id` (for example `order-fulfillment`). External-task topics and Zeebe job types share `bpmn_task_topic` nodes. `${beanName}` and `${beanName.method(...)}` expressions resolve to Spring bean names, including the default camelCase name derived from the Java / Kotlin class (`OrderPaymentDelegate` → `orderPaymentDelegate`), so a BPMN file in one repository links to the delegate implementation in another.
+
 ## Quickstart
 
 Requires Python 3.12+ and [uv](https://docs.astral.sh/uv/).
@@ -168,7 +180,7 @@ uv run crossgraph search OrderController
 uv run crossgraph impact orders
 ```
 
-Ready-made fixtures live in `tests/fixtures/multi-repo`, `tests/fixtures/jvm-multi-repo`, `tests/fixtures/messaging-multi-repo`, `tests/fixtures/rpc-multi-repo`, `tests/fixtures/web-multi-repo`, `tests/fixtures/backends-multi-repo`, and `tests/fixtures/infra-multi-repo`.
+Ready-made fixtures live in `tests/fixtures/multi-repo`, `tests/fixtures/jvm-multi-repo`, `tests/fixtures/messaging-multi-repo`, `tests/fixtures/rpc-multi-repo`, `tests/fixtures/web-multi-repo`, `tests/fixtures/backends-multi-repo`, `tests/fixtures/infra-multi-repo`, and `tests/fixtures/bpmn-multi-repo`.
 
 ```bash
 uv run crossgraph scan --config tests/fixtures/multi-repo/crossgraph.yaml --workspace tests/fixtures/multi-repo
@@ -211,7 +223,7 @@ The MCP endpoint is `http://<host>:8000/mcp`. Health checks are available at `/h
 | `list_repos` | Indexed repositories and counts |
 | `search_symbols` | Search symbols and related nodes |
 | `get_symbol_context` | Node, file, neighbors, and edges |
-| `list_boundaries` | HTTP, OpenAPI, SQL, Kafka, RabbitMQ, NATS, SQS, SNS, gRPC, GraphQL, Kubernetes, and infra service boundaries |
+| `list_boundaries` | HTTP, OpenAPI, SQL, Kafka, RabbitMQ, NATS, SQS, SNS, gRPC, GraphQL, Kubernetes, infra, BPMN, and DMN boundaries |
 | `trace_cross_repo` | Cross-repo hops from a node |
 | `blast_radius` | Downstream/upstream impact across repos |
 

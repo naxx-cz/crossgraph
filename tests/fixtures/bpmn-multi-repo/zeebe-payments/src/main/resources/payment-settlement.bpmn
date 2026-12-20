@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:zeebe="http://camunda.org/schema/zeebe/1.0"
+                  id="Definitions_zeebe">
+  <bpmn:message id="Message_paid" name="PaymentConfirmed"/>
+  <bpmn:process id="payment-settlement" name="Payment Settlement" isExecutable="true">
+    <bpmn:startEvent id="start">
+      <bpmn:messageEventDefinition messageRef="Message_paid"/>
+    </bpmn:startEvent>
+    <bpmn:serviceTask id="charge" name="Charge">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="payment-charge"/>
+      </bpmn:extensionElements>
+    </bpmn:serviceTask>
+    <bpmn:callActivity id="callFulfillment">
+      <bpmn:extensionElements>
+        <zeebe:calledElement processId="order-fulfillment"/>
+      </bpmn:extensionElements>
+    </bpmn:callActivity>
+    <bpmn:businessRuleTask id="score">
+      <bpmn:extensionElements>
+        <zeebe:calledDecision decisionId="risk-scoring" resultVariable="score"/>
+      </bpmn:extensionElements>
+    </bpmn:businessRuleTask>
+    <bpmn:endEvent id="end"/>
+  </bpmn:process>
+</bpmn:definitions>

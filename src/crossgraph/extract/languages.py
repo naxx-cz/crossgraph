@@ -39,6 +39,8 @@ EXTENSION_LANGUAGE = {
     ".graphql": "graphql",
     ".gql": "graphql",
     ".graphqls": "graphql",
+    ".bpmn": "bpmn",
+    ".dmn": "dmn",
 }
 
 

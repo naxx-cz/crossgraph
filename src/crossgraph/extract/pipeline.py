@@ -7,6 +7,7 @@ from pathlib import Path
 from crossgraph.config import IGNORE_DIR_NAMES, RepoConfig
 from crossgraph.extract.backends import extract_backends
 from crossgraph.extract.base import Extraction, FileContext
+from crossgraph.extract.bpmn import extract_bpmn, is_bpmn_file, is_dmn_file
 from crossgraph.extract.http import extract_http
 from crossgraph.extract.infra import extract_infra, is_infra_file
 from crossgraph.extract.jpa import extract_orm_tables
@@ -48,6 +49,8 @@ TEXT_SUFFIXES = {
     ".graphqls",
     ".xml",
     ".prisma",
+    ".bpmn",
+    ".dmn",
 }
 
 MESSAGING_CONFIG_NAMES = {
@@ -76,6 +79,7 @@ def extract_file(ctx: FileContext) -> Extraction:
     result.extend(extract_backends(ctx))
     result.extend(extract_migrations(ctx))
     result.extend(extract_infra(ctx))
+    result.extend(extract_bpmn(ctx))
     return result
 
 
@@ -101,11 +105,13 @@ def extract_repository(repo: RepoConfig, graph: Graph, ignore: list[str] | None 
         if (
             language is None
             and suffix != ".sql"
-            and suffix not in {".proto", ".graphql", ".gql", ".graphqls", ".xml", ".prisma"}
+            and suffix not in {".proto", ".graphql", ".gql", ".graphqls", ".xml", ".prisma", ".bpmn", ".dmn"}
             and not _is_messaging_config(path)
             and not is_openapi_config(path.name)
             and not is_infra_file(path.name, relative)
             and not is_migration_file(path.name, relative)
+            and not is_bpmn_file(path, relative_path=relative)
+            and not is_dmn_file(path, relative_path=relative)
             and suffix not in {".yml", ".yaml", ".properties"}
         ):
             continue
@@ -135,6 +141,10 @@ def extract_repository(repo: RepoConfig, graph: Graph, ignore: list[str] | None 
                 if suffix == ".prisma"
                 else "xml"
                 if suffix == ".xml"
+                else "bpmn"
+                if suffix == ".bpmn"
+                else "dmn"
+                if suffix == ".dmn"
                 else "yaml"
                 if suffix in {".yml", ".yaml"}
                 else None
