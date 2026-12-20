@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>Acme.Contracts</PackageId>
+    <Version>1.2.0</Version>
+  </PropertyGroup>
+</Project>

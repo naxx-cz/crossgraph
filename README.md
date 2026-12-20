@@ -2,23 +2,23 @@
 
 CrossGraph is an open-source multi-repo code and system graph engine with an MCP server for AI coding agents and Kubernetes agent harnesses.
 
-It indexes many repositories into one graph: source symbols, HTTP APIs, OpenAPI / Swagger contracts, SQL tables, schema migrations, Kafka topics, RabbitMQ queues/exchanges, NATS subjects, AWS SQS/SNS destinations, gRPC methods, GraphQL operations, Kubernetes / Helm / Compose service wiring, and BPMN / DMN workflows. Agents can then search, trace cross-repo calls, and compute blast radius before changing code.
+It indexes many repositories into one graph: source symbols, HTTP APIs, OpenAPI / Swagger contracts, SQL tables, schema migrations, Kafka topics, RabbitMQ queues/exchanges, NATS subjects, AWS SQS/SNS destinations, gRPC methods, GraphQL operations, Kubernetes / Helm / Compose service wiring, BPMN / DMN workflows, and published library artifacts. Agents can then search, trace cross-repo calls, and compute blast radius before changing code.
 
 ## Architecture
 
 1. **Scan** reads `crossgraph.yaml` (or discovers git repos in a workspace) and walks each repository. The default scan is incremental: Git diffs and SHA-256 file hashes skip unchanged files, re-extract added or modified files, prune deleted files, and refresh cross-repo linker edges.
-2. **Extract** uses tree-sitter language plugins plus framework, SQL (`sqlglot`), messaging, gRPC / Protobuf, GraphQL, OpenAPI / Swagger, Node.js / frontend HTTP, Python / Go / .NET backend, schema-migration, infrastructure, and BPMN / DMN extractors.
-3. **Link** deterministically connects HTTP clients to endpoints, OpenAPI contracts to matching servers, SQL readers/writers to shared tables, Kafka/RabbitMQ/NATS/SQS/SNS producers to consumers, gRPC / GraphQL callers to shared methods and operations, env-var HTTP clients to the service named by Kubernetes, Helm, Compose, or properties, and BPMN processes to delegates, task workers, messages, called processes, and DMN decisions.
+2. **Extract** uses tree-sitter language plugins plus framework, SQL (`sqlglot`), messaging, gRPC / Protobuf, GraphQL, OpenAPI / Swagger, Node.js / frontend HTTP, Python / Go / .NET backend, schema-migration, infrastructure, BPMN / DMN, and build-manifest artifact extractors.
+3. **Link** deterministically connects HTTP clients to endpoints, OpenAPI contracts to matching servers, SQL readers/writers to shared tables, Kafka/RabbitMQ/NATS/SQS/SNS producers to consumers, gRPC / GraphQL callers to shared methods and operations, env-var HTTP clients to the service named by Kubernetes, Helm, Compose, or properties, BPMN processes to delegates, task workers, messages, called processes, and DMN decisions, and consumed Maven / npm / Go / PyPI / NuGet coordinates to artifacts published by repositories in the workspace.
 4. **Store** persists the graph in SQLite (default, WAL + FTS5) or PostgreSQL.
 5. **Serve** exposes CLI commands and MCP tools over stdio or Streamable HTTP.
 
 ### Graph model
 
-**Nodes:** `repository`, `file`, `symbol` (`class`, `interface`, `function`, `method`), `http_endpoint`, `http_client_call`, `db_table`, `kafka_topic`, `rabbitmq_queue`, `rabbitmq_exchange`, `nats_subject`, `sqs_queue`, `sns_topic`, `grpc_service`, `grpc_method`, `graphql_operation`, `k8s_service`, `infra_service`, `bpmn_process`, `bpmn_task_topic`, `bpmn_message`, `dmn_decision`.
+**Nodes:** `repository`, `file`, `symbol` (`class`, `interface`, `function`, `method`), `http_endpoint`, `http_client_call`, `db_table`, `kafka_topic`, `rabbitmq_queue`, `rabbitmq_exchange`, `nats_subject`, `sqs_queue`, `sns_topic`, `grpc_service`, `grpc_method`, `graphql_operation`, `k8s_service`, `infra_service`, `bpmn_process`, `bpmn_task_topic`, `bpmn_message`, `dmn_decision`, `artifact`.
 
 **Intra-repo edges:** `CONTAINS`, `DEFINES`, `CALLS`, `IMPORTS`, `INHERITS`.
 
-**Cross-repo edges:** `HTTP_CALLS`, `SQL_READS`, `SQL_WRITES`, `SQL_DEFINES`, `SQL_REFERENCES`, `KAFKA_PRODUCES`, `KAFKA_CONSUMES`, `RABBITMQ_PUBLISHES`, `RABBITMQ_CONSUMES`, `NATS_PUBLISHES`, `NATS_CONSUMES`, `SQS_SENDS`, `SQS_CONSUMES`, `SNS_PUBLISHES`, `GRPC_DEFINES`, `GRPC_IMPLEMENTS`, `GRPC_CALLS`, `GRAPHQL_DEFINES`, `GRAPHQL_RESOLVES`, `GRAPHQL_CALLS`, `OPENAPI_DEFINES`, `DEPENDS_ON`, `BPMN_DEFINES`, `BPMN_CALLS_PROCESS`, `BPMN_DELEGATES_TO`, `BPMN_PUBLISHES_TASK`, `BPMN_HANDLES_TASK`, `BPMN_STARTS_PROCESS`, `BPMN_SENDS_MESSAGE`, `BPMN_RECEIVES_MESSAGE`, `DMN_DEFINES`, `DMN_EVALUATES`.
+**Cross-repo edges:** `HTTP_CALLS`, `SQL_READS`, `SQL_WRITES`, `SQL_DEFINES`, `SQL_REFERENCES`, `KAFKA_PRODUCES`, `KAFKA_CONSUMES`, `RABBITMQ_PUBLISHES`, `RABBITMQ_CONSUMES`, `NATS_PUBLISHES`, `NATS_CONSUMES`, `SQS_SENDS`, `SQS_CONSUMES`, `SNS_PUBLISHES`, `GRPC_DEFINES`, `GRPC_IMPLEMENTS`, `GRPC_CALLS`, `GRAPHQL_DEFINES`, `GRAPHQL_RESOLVES`, `GRAPHQL_CALLS`, `OPENAPI_DEFINES`, `DEPENDS_ON`, `BPMN_DEFINES`, `BPMN_CALLS_PROCESS`, `BPMN_DELEGATES_TO`, `BPMN_PUBLISHES_TASK`, `BPMN_HANDLES_TASK`, `BPMN_STARTS_PROCESS`, `BPMN_SENDS_MESSAGE`, `BPMN_RECEIVES_MESSAGE`, `DMN_DEFINES`, `DMN_EVALUATES`, `PROVIDES_ARTIFACT`, `DEPENDS_ON_ARTIFACT`, `IMPORTS_BOM`.
 
 Language grammars are loaded optionally. If a grammar package is missing, CrossGraph skips that language and continues.
 
@@ -148,6 +148,21 @@ Migration extractors live in `src/crossgraph/extract/migrations.py`. Kubernetes,
 
 BPMN and DMN extractors live under `src/crossgraph/extract/bpmn/`. Process nodes are keyed by the BPMN `process` `id` (for example `order-fulfillment`). External-task topics and Zeebe job types share `bpmn_task_topic` nodes. `${beanName}` and `${beanName.method(...)}` expressions resolve to Spring bean names, including the default camelCase name derived from the Java / Kotlin class (`OrderPaymentDelegate` → `orderPaymentDelegate`), so a BPMN file in one repository links to the delegate implementation in another.
 
+### Artifact & library dependency support
+
+| Stack | Files | Published artifact | Consumed dependencies | Graph nodes / edges |
+| --- | --- | --- | --- | --- |
+| Maven | `pom.xml` | `groupId` + `artifactId` (parent `groupId` inherited), `version`, `packaging`, multi-module `<modules>` | `<dependencies>`, `${properties}` interpolation, `<parent>` | `artifact` (`maven:<groupId>:<artifactId>`), `PROVIDES_ARTIFACT`, `DEPENDS_ON_ARTIFACT` |
+| Maven BOM | `pom.xml` with `<dependencyManagement>` | BOM / parent POM (`packaging` `pom`, `is_bom`) | `<scope>import</scope>` BOM imports | `IMPORTS_BOM` |
+| Gradle | `build.gradle`, `build.gradle.kts`, `settings.gradle(.kts)`, `gradle.properties` | `group` + `rootProject.name` | `implementation` / `api` / `compileOnly` / `runtimeOnly` / `platform` / `enforcedPlatform` | `artifact`, `PROVIDES_ARTIFACT`, `DEPENDS_ON_ARTIFACT`, `IMPORTS_BOM` |
+| Gradle version catalog | `gradle/libs.versions.toml` | — | `[libraries]` module coordinates and version refs | `DEPENDS_ON_ARTIFACT` |
+| npm / TypeScript | `package.json` | `name`, `version` | `dependencies`, `devDependencies`, `peerDependencies`, `optionalDependencies` | `artifact` (`npm:<name>`), `PROVIDES_ARTIFACT`, `DEPENDS_ON_ARTIFACT` |
+| Go modules | `go.mod` | `module <path>` | `require` (single-line and block), `replace` | `artifact` (`go:<modulePath>`), `PROVIDES_ARTIFACT`, `DEPENDS_ON_ARTIFACT` |
+| Python | `pyproject.toml` | `[project].name` or `[tool.poetry].name` (PEP 503 normalized) | `[project].dependencies`, optional extras, Poetry dependencies / groups | `artifact` (`pypi:<normalized-name>`), `PROVIDES_ARTIFACT`, `DEPENDS_ON_ARTIFACT` |
+| NuGet / .NET | `*.csproj`, `Directory.Packages.props` | `<PackageId>`, `<AssemblyName>`, or project filename | `<PackageReference>`, `<ProjectReference>`, central `<PackageVersion>` | `artifact` (`nuget:<PackageId>`), `PROVIDES_ARTIFACT`, `DEPENDS_ON_ARTIFACT` |
+
+Artifact extractors live in `src/crossgraph/extract/artifacts.py` with parsers under `src/crossgraph/extract/dependencies/`. Shared `artifact` nodes use canonical coordinates so a library published by one repository meets every consumer. The linker marks artifacts `internal: true` when a workspace repository `PROVIDES_ARTIFACT` that coordinate, records third-party packages as `internal: false`, and adds repository-level `DEPENDS_ON` edges for internal libraries. Changing a shared library such as `common-dto` or `platform-bom` therefore shows up in `list_boundaries`, `trace_cross_repo`, and `blast_radius` for every consuming service. Incremental scans re-extract modified manifests and refresh those artifact edges.
+
 ## Quickstart
 
 Requires Python 3.12+ and [uv](https://docs.astral.sh/uv/).
@@ -187,11 +202,11 @@ The first `crossgraph scan` indexes every configured repository and records per-
 - Git repositories use `git diff --name-status <last_commit_sha>..HEAD` and `git status --porcelain`, falling back to content hashes after a force-push, shallow clone, or missing commit.
 - Non-git folders compare SHA-256 hashes.
 - Unchanged files are skipped. Added or modified files are re-extracted after the previous nodes and edges for that file are removed. Deleted files drop their symbols, boundaries, and stale cross-repo edges.
-- Cross-repo linking is recomputed from the current boundary nodes so `HTTP_CALLS`, messaging, OpenAPI, infra, and BPMN links stay consistent.
+- Cross-repo linking is recomputed from the current boundary nodes so `HTTP_CALLS`, messaging, OpenAPI, infra, BPMN, and artifact links stay consistent.
 
 `--full` rebuilds the graph from scratch. `--repo <name>` (repeatable) reindexes only the named repositories. Scan output includes `repos_scanned`, `files_added`, `files_modified`, `files_deleted`, `files_unchanged`, `duration_ms`, and `incremental`.
 
-Ready-made fixtures live in `tests/fixtures/multi-repo`, `tests/fixtures/jvm-multi-repo`, `tests/fixtures/messaging-multi-repo`, `tests/fixtures/rpc-multi-repo`, `tests/fixtures/web-multi-repo`, `tests/fixtures/backends-multi-repo`, `tests/fixtures/infra-multi-repo`, and `tests/fixtures/bpmn-multi-repo`.
+Ready-made fixtures live in `tests/fixtures/multi-repo`, `tests/fixtures/jvm-multi-repo`, `tests/fixtures/messaging-multi-repo`, `tests/fixtures/rpc-multi-repo`, `tests/fixtures/web-multi-repo`, `tests/fixtures/backends-multi-repo`, `tests/fixtures/infra-multi-repo`, `tests/fixtures/bpmn-multi-repo`, and `tests/fixtures/artifacts-multi-repo`.
 
 ```bash
 uv run crossgraph scan --config tests/fixtures/multi-repo/crossgraph.yaml --workspace tests/fixtures/multi-repo
@@ -257,7 +272,7 @@ When the server is started with `--readonly`, `/reindex` and `/webhooks/git` ret
 | `list_repos` | Indexed repositories and counts |
 | `search_symbols` | Search symbols and related nodes |
 | `get_symbol_context` | Node, file, neighbors, and edges |
-| `list_boundaries` | HTTP, OpenAPI, SQL, Kafka, RabbitMQ, NATS, SQS, SNS, gRPC, GraphQL, Kubernetes, infra, BPMN, and DMN boundaries |
+| `list_boundaries` | HTTP, OpenAPI, SQL, Kafka, RabbitMQ, NATS, SQS, SNS, gRPC, GraphQL, Kubernetes, infra, BPMN, DMN, and artifact boundaries |
 | `trace_cross_repo` | Cross-repo hops from a node |
 | `blast_radius` | Downstream/upstream impact across repos |
 

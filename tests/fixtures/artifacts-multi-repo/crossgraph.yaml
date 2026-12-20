@@ -1,0 +1,30 @@
+name: artifacts-multi-repo
+repos:
+  - name: platform-bom
+    path: ./platform-bom
+  - name: common-dto
+    path: ./common-dto
+  - name: spring-orders
+    path: ./spring-orders
+  - name: gradle-billing
+    path: ./gradle-billing
+  - name: contracts-npm
+    path: ./contracts-npm
+  - name: frontend
+    path: ./frontend
+  - name: nest-orders
+    path: ./nest-orders
+  - name: go-contracts
+    path: ./go-contracts
+  - name: go-fulfillment
+    path: ./go-fulfillment
+  - name: py-contracts
+    path: ./py-contracts
+  - name: py-api
+    path: ./py-api
+  - name: csharp-contracts
+    path: ./csharp-contracts
+  - name: csharp-api
+    path: ./csharp-api
+database:
+  url: sqlite:///./.crossgraph/graph.db

@@ -1,0 +1,8 @@
+{
+  "name": "@acme/nest-orders",
+  "version": "1.0.0",
+  "dependencies": {
+    "@acme/contracts": "1.2.0",
+    "@nestjs/common": "^10.0.0"
+  }
+}

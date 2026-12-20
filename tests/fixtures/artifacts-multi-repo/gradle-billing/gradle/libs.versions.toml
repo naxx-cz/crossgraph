@@ -1,0 +1,5 @@
+[versions]
+dto = "2.1.0"
+
+[libraries]
+acme-common-dto = { module = "com.acme:common-dto", version.ref = "dto" }
