@@ -166,6 +166,78 @@ def impact(
     _print(service.blast_radius(target, depth=depth), as_json=True)
 
 
+@app.command("impact-diff")
+def impact_diff(
+    repo: str = typer.Option(..., "--repo", help="Repository name that owns the change."),
+    diff: str | None = typer.Option(None, "--diff", help="Unified git diff string, or a path to a diff file."),
+    changed_file: list[str] | None = typer.Option(
+        None,
+        "--changed-file",
+        help="Changed file path. Repeat to pass multiple files.",
+    ),
+    git_ref: str | None = typer.Option(None, "--git-ref", help="Git range such as HEAD~1..HEAD or main..HEAD."),
+    max_depth: int = typer.Option(3, "--max-depth", help="Transitive blast-radius depth."),
+    db_url: str | None = typer.Option(None, "--db-url"),
+    config: Path | None = typer.Option(None, "--config", "-c"),
+    workspace: Path = typer.Option(Path("."), "--workspace", "-w"),
+    readonly: bool = typer.Option(False, "--readonly"),
+) -> None:
+    """Compute cross-repo impact for a diff, changed files, or git ref."""
+    service = _load_queries(db_url, config, workspace.resolve(), readonly=readonly)
+    diff_text = diff
+    if diff:
+        candidate = Path(diff)
+        if candidate.exists() and candidate.is_file():
+            diff_text = candidate.read_text(encoding="utf-8")
+    _print(
+        service.impact_of_diff(
+            repo,
+            diff=diff_text,
+            changed_files=changed_file,
+            git_ref=git_ref,
+            max_depth=max_depth,
+        ),
+        as_json=True,
+    )
+
+
+@app.command()
+def orphans(
+    repo: str | None = typer.Option(None, "--repo", help="Optional repository filter."),
+    kind: list[str] | None = typer.Option(
+        None,
+        "--kind",
+        help="Optional boundary kind filter. Repeat for multiple kinds.",
+    ),
+    db_url: str | None = typer.Option(None, "--db-url"),
+    config: Path | None = typer.Option(None, "--config", "-c"),
+    workspace: Path = typer.Option(Path("."), "--workspace", "-w"),
+    readonly: bool = typer.Option(False, "--readonly"),
+) -> None:
+    """Find dangling or asymmetric cross-repo boundaries."""
+    service = _load_queries(db_url, config, workspace.resolve(), readonly=readonly)
+    _print(service.find_orphan_boundaries(repo=repo, kinds=kind), as_json=True)
+
+
+@app.command("explain-flow")
+def explain_flow_cmd(
+    start: str = typer.Argument(..., help="Boundary name, symbol, endpoint, topic, process key, or node ID."),
+    target: str | None = typer.Option(None, "--target", help="Optional destination boundary or repo node."),
+    direction: str = typer.Option("downstream", "--direction", help="downstream, upstream, or both."),
+    max_depth: int = typer.Option(5, "--max-depth", help="Traversal depth."),
+    db_url: str | None = typer.Option(None, "--db-url"),
+    config: Path | None = typer.Option(None, "--config", "-c"),
+    workspace: Path = typer.Option(Path("."), "--workspace", "-w"),
+    readonly: bool = typer.Option(False, "--readonly"),
+) -> None:
+    """Explain an end-to-end cross-repo execution flow."""
+    service = _load_queries(db_url, config, workspace.resolve(), readonly=readonly)
+    _print(
+        service.explain_flow(start, target=target, direction=direction, max_depth=max_depth),
+        as_json=True,
+    )
+
+
 @app.command()
 def serve(
     db_url: str | None = typer.Option(None, "--db-url", help="SQLAlchemy database URL."),

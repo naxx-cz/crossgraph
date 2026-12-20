@@ -29,6 +29,9 @@ async def test_mcp_tools_after_scan(tmp_path: Path, multi_repo_root: Path) -> No
             "list_boundaries",
             "trace_cross_repo",
             "blast_radius",
+            "impact_of_diff",
+            "find_orphan_boundaries",
+            "explain_flow",
         } <= names
 
         repos = await client.call_tool("list_repos", {})
