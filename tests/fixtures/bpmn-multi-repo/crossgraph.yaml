@@ -1,0 +1,10 @@
+name: bpmn-multi-repo
+repos:
+  - name: flowable-orders
+    path: ./flowable-orders
+  - name: spring-workers
+    path: ./spring-workers
+  - name: zeebe-payments
+    path: ./zeebe-payments
+database:
+  url: sqlite:///./.crossgraph/graph.db

@@ -23,6 +23,10 @@ BOUNDARY_NODE_KINDS = {
     NodeKind.GRAPHQL_OPERATION,
     NodeKind.K8S_SERVICE,
     NodeKind.INFRA_SERVICE,
+    NodeKind.BPMN_PROCESS,
+    NodeKind.BPMN_TASK_TOPIC,
+    NodeKind.BPMN_MESSAGE,
+    NodeKind.DMN_DECISION,
 }
 
 
@@ -149,6 +153,10 @@ class QueryService:
                 NodeKind.GRAPHQL_OPERATION,
                 NodeKind.K8S_SERVICE,
                 NodeKind.INFRA_SERVICE,
+                NodeKind.BPMN_PROCESS,
+                NodeKind.BPMN_TASK_TOPIC,
+                NodeKind.BPMN_MESSAGE,
+                NodeKind.DMN_DECISION,
             }:
                 by_repo["_shared"].append(node.to_dict())
         return {
@@ -183,6 +191,10 @@ class QueryService:
             NodeKind.GRAPHQL_OPERATION: 1,
             NodeKind.K8S_SERVICE: 1,
             NodeKind.INFRA_SERVICE: 1,
+            NodeKind.BPMN_PROCESS: 1,
+            NodeKind.BPMN_TASK_TOPIC: 1,
+            NodeKind.BPMN_MESSAGE: 1,
+            NodeKind.DMN_DECISION: 1,
             NodeKind.HTTP_CLIENT_CALL: 2,
             NodeKind.FILE: 3,
             NodeKind.REPOSITORY: 4,

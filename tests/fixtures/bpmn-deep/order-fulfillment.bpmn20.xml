@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             xmlns:flowable="http://flowable.org/bpmn"
+             xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+             targetNamespace="http://www.flowable.org/processdef">
+  <message id="paymentConfirmedMsg" name="PaymentConfirmed"/>
+  <signal id="orderCancelledSig" name="OrderCancelled"/>
+  <process id="order-fulfillment" name="Order Fulfillment" isExecutable="true">
+    <startEvent id="start"/>
+    <serviceTask id="chargePayment" name="Charge payment"
+                 flowable:delegateExpression="${orderPaymentDelegate}"/>
+    <serviceTask id="shipOrder" name="Ship order"
+                 flowable:class="com.example.orders.ShipOrderDelegate"/>
+    <serviceTask id="reserveInventory" name="Reserve inventory"
+                 flowable:type="external-worker" flowable:topic="inventory-reserve"/>
+    <serviceTask id="auditOrder" name="Audit"
+                 flowable:expression="${auditBean.record(execution)}"/>
+    <callActivity id="callRisk" name="Risk check" calledElement="risk-check"/>
+    <businessRuleTask id="scoreRisk" name="Score risk" flowable:decisionRef="risk-scoring"/>
+    <businessRuleTask id="legacyScore" name="Legacy score">
+      <extensionElements>
+        <flowable:field name="decisionTableReferenceKey">
+          <flowable:string>legacy-risk</flowable:string>
+        </flowable:field>
+      </extensionElements>
+    </businessRuleTask>
+    <intermediateCatchEvent id="waitPayment">
+      <messageEventDefinition messageRef="paymentConfirmedMsg"/>
+    </intermediateCatchEvent>
+    <intermediateThrowEvent id="emitCancel">
+      <signalEventDefinition signalRef="orderCancelledSig"/>
+    </intermediateThrowEvent>
+    <endEvent id="end"/>
+    <sequenceFlow id="f1" sourceRef="start" targetRef="chargePayment"/>
+  </process>
+  <process id="risk-check" name="Risk Check" isExecutable="true">
+    <startEvent id="riskStart"/>
+    <endEvent id="riskEnd"/>
+  </process>
+</definitions>

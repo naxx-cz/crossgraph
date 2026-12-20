@@ -1,9 +1,10 @@
-"""Deterministic cross-repo linker for HTTP, SQL, messaging, gRPC, GraphQL, OpenAPI, and infra."""
+"""Deterministic cross-repo linker for HTTP, SQL, messaging, gRPC, GraphQL, OpenAPI, infra, BPMN, and DMN."""
 
 from __future__ import annotations
 
 from collections import defaultdict
 
+from crossgraph.extract.bpmn.code import default_bean_name
 from crossgraph.extract.http_emit import http_target_hints
 from crossgraph.extract.infra import service_from_value
 from crossgraph.http_paths import methods_match, paths_match
@@ -18,6 +19,7 @@ def link_graph(graph: Graph) -> Graph:
     _link_rabbitmq(graph)
     _link_grpc(graph)
     _link_infra(graph)
+    _link_bpmn(graph)
     return graph
 
 
@@ -206,6 +208,103 @@ def _alias_grpc_kind(graph: Graph, kind: NodeKind, group_key: str) -> None:
         canonical = packaged[0]
         for node in unpackaged:
             _rewrite_node(graph, node, canonical)
+
+
+def _link_bpmn(graph: Graph) -> None:
+    classes = [
+        node
+        for node in graph.nodes.values()
+        if node.kind == NodeKind.SYMBOL
+        and node.symbol_kind in {SymbolKind.CLASS, SymbolKind.INTERFACE}
+        and (node.language in {"java", "kotlin"} or node.extra.get("bean_names") or node.extra.get("fqcn"))
+    ]
+    by_fqcn: dict[str, list[Node]] = defaultdict(list)
+    by_name: dict[str, list[Node]] = defaultdict(list)
+    by_bean: dict[str, list[Node]] = defaultdict(list)
+    for node in classes:
+        by_name[node.name].append(node)
+        fqcn = str(node.extra.get("fqcn") or "")
+        if fqcn:
+            by_fqcn[fqcn].append(node)
+        beans = list(node.extra.get("bean_names") or [])
+        beans.append(default_bean_name(node.name))
+        beans.append(node.name)
+        for bean in beans:
+            if bean:
+                by_bean[str(bean)].append(node)
+
+    pending: list[tuple[str, dict]] = []
+    for node in graph.nodes.values():
+        if node.kind != NodeKind.BPMN_PROCESS:
+            continue
+        for item in node.extra.get("pending_delegates") or []:
+            if isinstance(item, dict):
+                pending.append((node.id, item))
+    for edge in graph.edges.values():
+        if edge.kind != EdgeKind.BPMN_DEFINES:
+            continue
+        dst = graph.nodes.get(edge.dst)
+        if dst is None or dst.kind != NodeKind.BPMN_PROCESS:
+            continue
+        for item in edge.extra.get("delegates") or []:
+            if isinstance(item, dict):
+                pending.append((dst.id, item))
+
+    seen: set[tuple[str, str, str]] = set()
+    for process_id, item in pending:
+        ref = str(item.get("ref") or "").strip()
+        kind = str(item.get("kind") or "bean")
+        if not ref:
+            continue
+        matches = _delegate_matches(ref, kind, by_fqcn, by_name, by_bean)
+        for target in matches:
+            key = (process_id, target.id, ref)
+            if key in seen:
+                continue
+            seen.add(key)
+            graph.add_edge(
+                Edge(
+                    src=process_id,
+                    dst=target.id,
+                    kind=EdgeKind.BPMN_DELEGATES_TO,
+                    extra={
+                        "delegate": ref,
+                        "delegate_kind": kind,
+                        "linked": True,
+                        "target_repo": target.repo,
+                    },
+                )
+            )
+
+
+def _delegate_matches(
+    ref: str,
+    kind: str,
+    by_fqcn: dict[str, list[Node]],
+    by_name: dict[str, list[Node]],
+    by_bean: dict[str, list[Node]],
+) -> list[Node]:
+    simple = ref.split(".")[-1]
+    ordered: list[Node] = []
+    if kind == "class" or "." in ref:
+        ordered.extend(by_fqcn.get(ref, []))
+        if not ordered:
+            ordered.extend(by_name.get(simple, []))
+    else:
+        ordered.extend(by_bean.get(ref, []))
+        if not ordered:
+            ordered.extend(by_name.get(ref, []))
+            ordered.extend(by_name.get(simple, []))
+            camel = simple[:1].upper() + simple[1:] if simple else ""
+            if camel:
+                ordered.extend(by_name.get(camel, []))
+    unique: list[Node] = []
+    seen: set[str] = set()
+    for node in ordered:
+        if node.id not in seen:
+            seen.add(node.id)
+            unique.append(node)
+    return unique
 
 
 def _link_infra(graph: Graph) -> None:

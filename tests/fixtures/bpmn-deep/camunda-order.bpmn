@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:camunda="http://camunda.org/schema/1.0/bpmn"
+                  id="Definitions_camunda"
+                  targetNamespace="http://camunda.org/examples">
+  <bpmn:message id="Message_payment" name="PaymentConfirmed"/>
+  <bpmn:process id="camunda-order" name="Camunda Order" isExecutable="true">
+    <bpmn:serviceTask id="pay" name="Pay" camunda:class="com.example.camunda.PayDelegate"/>
+    <bpmn:serviceTask id="notify" name="Notify" camunda:delegateExpression="${notifyDelegate}"/>
+    <bpmn:serviceTask id="external" name="External" camunda:type="external" camunda:topic="payment-charge"/>
+    <bpmn:businessRuleTask id="rule" name="Rule" camunda:decisionRef="risk-scoring"/>
+    <bpmn:endEvent id="end">
+      <bpmn:messageEventDefinition messageRef="Message_payment"/>
+    </bpmn:endEvent>
+  </bpmn:process>
+</bpmn:definitions>
