@@ -1,4 +1,4 @@
-"""Deterministic cross-repo linker for HTTP, SQL, messaging, gRPC, GraphQL, OpenAPI, infra, BPMN, DMN, and artifacts."""
+"""Deterministic cross-repo linker for HTTP, SQL, messaging, gRPC, GraphQL, OpenAPI, infra, BPMN, DMN, artifacts, SOAP, and schemas."""
 
 from __future__ import annotations
 
@@ -21,6 +21,8 @@ def link_graph(graph: Graph) -> Graph:
     _link_infra(graph)
     _link_bpmn(graph)
     _link_artifacts(graph)
+    _link_soap(graph)
+    _link_schemas(graph)
     return graph
 
 
@@ -523,6 +525,140 @@ def _owns_service_identity(node: Node) -> bool:
         "Job",
         "Service",
     }
+
+
+def _link_soap(graph: Graph) -> None:
+    operations = [node for node in graph.nodes.values() if node.kind == NodeKind.SOAP_OPERATION]
+    if not operations:
+        return
+    defined_ids = {
+        edge.dst
+        for edge in graph.edges.values()
+        if edge.kind == EdgeKind.SOAP_DEFINES and edge.dst in graph.nodes
+    }
+    canonical = [node for node in operations if node.id in defined_ids or node.extra.get("wsdl")]
+    if not canonical:
+        canonical = operations
+    alias_index: dict[str, list[Node]] = defaultdict(list)
+    for node in canonical:
+        for alias in _soap_aliases(node):
+            alias_index[alias].append(node)
+    for node in list(operations):
+        if node.id not in graph.nodes:
+            continue
+        matches: list[Node] = []
+        seen: set[str] = set()
+        for alias in _soap_aliases(node):
+            for candidate in alias_index.get(alias, []):
+                if candidate.id == node.id or candidate.id in seen:
+                    continue
+                seen.add(candidate.id)
+                matches.append(candidate)
+        unique = _unique_nodes(matches)
+        if len(unique) != 1:
+            continue
+        target = unique[0]
+        if target.id == node.id:
+            continue
+        if node.id in defined_ids and target.id in defined_ids:
+            continue
+        _rewrite_node(graph, node, target)
+
+
+def _soap_aliases(node: Node) -> set[str]:
+    aliases = {
+        node.name,
+        node.qualified_name,
+        str(node.extra.get("operation") or ""),
+        str(node.extra.get("local_part") or ""),
+        str(node.extra.get("soap_action") or ""),
+    }
+    service = str(node.extra.get("service") or node.extra.get("port_type") or "")
+    operation = str(node.extra.get("operation") or "")
+    namespace = str(node.extra.get("namespace") or "")
+    local_part = str(node.extra.get("local_part") or operation)
+    if service and operation:
+        aliases.add(f"{service}/{operation}")
+    if namespace and local_part:
+        aliases.add(f"{{{namespace}}}{local_part}")
+        if not local_part.endswith("Request"):
+            aliases.add(f"{{{namespace}}}{local_part}Request")
+        stripped = local_part.removesuffix("Request").removesuffix("Response")
+        if stripped:
+            aliases.add(stripped)
+            aliases.add(f"{{{namespace}}}{stripped}")
+    if namespace and operation:
+        aliases.add(f"{{{namespace}}}{operation}")
+    for item in node.extra.get("aliases") or []:
+        if item:
+            aliases.add(str(item))
+    return {alias.strip() for alias in aliases if alias and str(alias).strip()}
+
+
+def _link_schemas(graph: Graph) -> None:
+    schemas = [node for node in graph.nodes.values() if node.kind == NodeKind.SCHEMA_TYPE]
+    if not schemas:
+        return
+    defined_ids = {
+        edge.dst
+        for edge in graph.edges.values()
+        if edge.kind == EdgeKind.SCHEMA_DEFINES and edge.dst in graph.nodes
+    }
+    by_simple: dict[str, list[Node]] = defaultdict(list)
+    by_fqcn: dict[str, list[Node]] = defaultdict(list)
+    for node in schemas:
+        if node.id not in defined_ids and not node.extra.get("schema_kind"):
+            continue
+        simple = str(node.extra.get("type_name") or node.name or "").strip()
+        if simple:
+            by_simple[simple].append(node)
+        namespace = str(node.extra.get("namespace") or "")
+        if namespace and simple:
+            by_fqcn[f"{namespace}.{simple}"].append(node)
+        by_fqcn[node.qualified_name].append(node)
+        by_fqcn[node.qualified_name.split(":")[-1]].append(node)
+
+    for node in list(schemas):
+        if node.id not in graph.nodes:
+            continue
+        if node.id in defined_ids:
+            continue
+        simple = str(node.extra.get("type_name") or node.name or "").strip()
+        fqcn = str(node.extra.get("fqcn") or "")
+        matches: list[Node] = []
+        if fqcn:
+            matches.extend(by_fqcn.get(fqcn, []))
+        matches.extend(by_simple.get(simple, []))
+        unique = [item for item in _unique_nodes(matches) if item.id in defined_ids]
+        if len(unique) == 1 and unique[0].id != node.id:
+            _rewrite_node(graph, node, unique[0])
+            continue
+        if node.extra.get("from_code") and node.id not in defined_ids:
+            _drop_unlinked_schema(graph, node)
+
+
+def _drop_unlinked_schema(graph: Graph, node: Node) -> None:
+    incident = [
+        edge
+        for edge in graph.edges.values()
+        if edge.src == node.id or edge.dst == node.id
+    ]
+    if any(edge.kind == EdgeKind.SCHEMA_DEFINES for edge in incident):
+        return
+    for key, edge in list(graph.edges.items()):
+        if edge.src == node.id or edge.dst == node.id:
+            del graph.edges[key]
+    graph.nodes.pop(node.id, None)
+
+
+def _unique_nodes(nodes: list[Node]) -> list[Node]:
+    unique: list[Node] = []
+    seen: set[str] = set()
+    for node in nodes:
+        if node.id not in seen:
+            seen.add(node.id)
+            unique.append(node)
+    return unique
 
 
 def _rewrite_node(graph: Graph, old: Node, canonical: Node) -> None:

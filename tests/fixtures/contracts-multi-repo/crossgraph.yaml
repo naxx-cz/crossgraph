@@ -1,0 +1,10 @@
+name: contracts-multi-repo
+repos:
+  - name: contracts
+    path: ./contracts
+  - name: soap-server
+    path: ./soap-server
+  - name: soap-client
+    path: ./soap-client
+database:
+  url: sqlite:///./.crossgraph/graph.db

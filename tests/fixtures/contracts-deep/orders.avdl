@@ -1,0 +1,12 @@
+@namespace("com.example.billing")
+protocol BillingProtocol {
+  record Invoice {
+    string id;
+    Money total;
+  }
+
+  record Money {
+    string currency;
+    double amount;
+  }
+}

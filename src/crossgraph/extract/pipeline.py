@@ -9,6 +9,7 @@ from crossgraph.extract.artifacts import extract_artifacts, is_artifact_manifest
 from crossgraph.extract.backends import extract_backends
 from crossgraph.extract.base import Extraction, FileContext
 from crossgraph.extract.bpmn import extract_bpmn, is_bpmn_file, is_dmn_file
+from crossgraph.extract.contracts import extract_contracts, is_contract_file
 from crossgraph.extract.http import extract_http
 from crossgraph.extract.infra import extract_infra, is_infra_file
 from crossgraph.extract.jpa import extract_orm_tables
@@ -57,6 +58,10 @@ TEXT_SUFFIXES = {
     ".csproj",
     ".props",
     ".mod",
+    ".wsdl",
+    ".xsd",
+    ".avsc",
+    ".avdl",
 }
 
 MESSAGING_CONFIG_NAMES = {
@@ -87,6 +92,7 @@ def extract_file(ctx: FileContext) -> Extraction:
     result.extend(extract_infra(ctx))
     result.extend(extract_bpmn(ctx))
     result.extend(extract_artifacts(ctx))
+    result.extend(extract_contracts(ctx))
     return result
 
 
@@ -116,7 +122,24 @@ def is_indexable_file(path: Path, relative: str) -> bool:
         return True
     if suffix == ".sql":
         return True
-    if suffix in {".proto", ".graphql", ".gql", ".graphqls", ".xml", ".prisma", ".bpmn", ".dmn"}:
+    if suffix in {
+        ".proto",
+        ".graphql",
+        ".gql",
+        ".graphqls",
+        ".xml",
+        ".prisma",
+        ".bpmn",
+        ".dmn",
+        ".wsdl",
+        ".xsd",
+        ".avsc",
+        ".avdl",
+    }:
+        return True
+    if is_contract_file(path, relative):
+        return True
+    if suffix == ".json" and _json_looks_like_schema(path):
         return True
     if _is_messaging_config(path) or is_openapi_config(path.name):
         return True
@@ -185,6 +208,14 @@ def extract_repository_file(repo: RepoConfig, graph: Graph, path: Path, relative
             if suffix == ".gradle" or path.name.endswith(".gradle.kts")
             else "nuget"
             if suffix == ".csproj" or path.name.lower() == "directory.packages.props"
+            else "wsdl"
+            if suffix == ".wsdl"
+            else "xsd"
+            if suffix == ".xsd"
+            else "avro"
+            if suffix in {".avsc", ".avdl"}
+            else "jsonschema"
+            if path.name.lower().endswith(".schema.json")
             else None
         ),
     )
@@ -235,7 +266,11 @@ def _iter_files(root: Path, ignore_names: set[str]) -> list[Path]:
         if suffix not in TEXT_SUFFIXES and not is_artifact_manifest(path, relative):
             continue
         if suffix == ".json" and not (
-            _is_messaging_config(path) or is_openapi_config(path.name) or is_artifact_manifest(path, relative)
+            _is_messaging_config(path)
+            or is_openapi_config(path.name)
+            or is_artifact_manifest(path, relative)
+            or is_contract_file(path, relative)
+            or _json_looks_like_schema(path)
         ):
             continue
         if suffix in {".toml", ".gradle", ".csproj", ".props", ".mod"} and not is_artifact_manifest(
@@ -244,6 +279,14 @@ def _iter_files(root: Path, ignore_names: set[str]) -> list[Path]:
             continue
         files.append(path)
     return files
+
+
+def _json_looks_like_schema(path: Path) -> bool:
+    try:
+        head = path.read_text(encoding="utf-8", errors="replace")[:4000]
+    except OSError:
+        return False
+    return '"$schema"' in head or "'$schema'" in head
 
 
 def _is_messaging_config(path: Path) -> bool:

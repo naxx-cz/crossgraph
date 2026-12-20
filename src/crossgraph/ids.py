@@ -110,6 +110,72 @@ def artifact_id(coordinate: str) -> str:
     return f"artifact:{coordinate.strip()}"
 
 
+def soap_operation_key(
+    *,
+    service: str | None = None,
+    operation: str | None = None,
+    namespace: str | None = None,
+    local_part: str | None = None,
+) -> str:
+    service_name = _soap_token(service)
+    operation_name = _soap_token(operation)
+    ns = (namespace or "").strip().rstrip("/")
+    local = _soap_token(local_part)
+    if service_name and operation_name:
+        return f"{service_name}/{operation_name}"
+    if ns and local:
+        return f"{{{ns}}}{local}"
+    if local:
+        return local
+    return operation_name
+
+
+def soap_operation_id(
+    *,
+    service: str | None = None,
+    operation: str | None = None,
+    namespace: str | None = None,
+    local_part: str | None = None,
+    key: str | None = None,
+) -> str:
+    value = (key or "").strip() or soap_operation_key(
+        service=service,
+        operation=operation,
+        namespace=namespace,
+        local_part=local_part,
+    )
+    return f"soap_operation:{value}"
+
+
+def xsd_schema_key(namespace: str, type_name: str) -> str:
+    return f"xsd:{(namespace or '').strip()}:{type_name.strip()}"
+
+
+def avro_schema_key(namespace: str, name: str) -> str:
+    ns = (namespace or "").strip()
+    record = name.strip()
+    if ns and record.startswith(f"{ns}."):
+        return f"avro:{record}"
+    if ns:
+        return f"avro:{ns}.{record}"
+    return f"avro:{record}"
+
+
+def jsonschema_key(id_or_title: str) -> str:
+    return f"jsonschema:{id_or_title.strip()}"
+
+
+def schema_type_id(key: str) -> str:
+    return f"schema_type:{key.strip()}"
+
+
+def _soap_token(value: str | None) -> str:
+    token = (value or "").strip().strip("\"'")
+    if ":" in token and not token.startswith("{"):
+        token = token.split(":")[-1]
+    return token
+
+
 def k8s_service_id(name: str) -> str:
     return f"k8s_service:{normalize_service_name(name)}"
 
