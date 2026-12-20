@@ -1,0 +1,9 @@
+# Optional: isolate CrossGraph from application workloads.
+# Agents in other namespaces can still reach
+# http://crossgraph.crossgraph.svc.cluster.local:8080/mcp
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: crossgraph
+  labels:
+    app.kubernetes.io/name: crossgraph
