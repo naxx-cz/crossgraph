@@ -28,7 +28,8 @@ mcp = FastMCP(
         "NATS, SQS, SNS, gRPC, GraphQL, OpenAPI, schema migrations, Kubernetes / Helm / Compose wiring, "
         "BPMN / DMN workflows, published library artifacts, SOAP / WSDL operations, "
         "Avro / JSON Schema / XSD contracts, Redis keys, MongoDB collections, "
-        "Elasticsearch indices, S3 buckets, and optional SCIP compiler symbols."
+        "Elasticsearch indices, S3 buckets, and optional SCIP compiler symbols. "
+        "For agent workflows, prefer impact_of_diff, find_orphan_boundaries, and explain_flow."
     ),
 )
 
@@ -371,6 +372,49 @@ def trace_cross_repo(name_or_id: str, depth: int = 6) -> dict[str, Any]:
 def blast_radius(name_or_id: str, depth: int = 5) -> dict[str, Any]:
     """Compute the cross-repo blast radius of a symbol, endpoint, table, topic, subject, queue, gRPC method, GraphQL operation, BPMN process, DMN decision, infra service, artifact, SOAP operation, schema type, Redis key, MongoDB collection, Elasticsearch index, S3 bucket, or SCIP symbol."""
     return get_queries().blast_radius(name_or_id, depth=depth)
+
+
+@mcp.tool
+def impact_of_diff(
+    repo: str,
+    diff: str | None = None,
+    changed_files: list[str] | None = None,
+    git_ref: str | None = None,
+    max_depth: int = 3,
+) -> dict[str, Any]:
+    """Compute the cross-repo blast radius of a git diff, changed file list, or git ref."""
+    return get_queries().impact_of_diff(
+        repo,
+        diff=diff,
+        changed_files=changed_files,
+        git_ref=git_ref,
+        max_depth=max_depth,
+    )
+
+
+@mcp.tool
+def find_orphan_boundaries(
+    repo: str | None = None,
+    kinds: list[str] | None = None,
+) -> dict[str, Any]:
+    """Find dangling topics, unresolved clients, unused datastores, unimplemented workflow tasks, and unused schemas."""
+    return get_queries().find_orphan_boundaries(repo=repo, kinds=kinds)
+
+
+@mcp.tool
+def explain_flow(
+    start: str,
+    target: str | None = None,
+    direction: str = "downstream",
+    max_depth: int = 5,
+) -> dict[str, Any]:
+    """Trace an end-to-end cross-repo flow and return hops, a Mermaid diagram, and a narrative."""
+    return get_queries().explain_flow(
+        start,
+        target=target,
+        direction=direction,
+        max_depth=max_depth,
+    )
 
 
 def run_server(

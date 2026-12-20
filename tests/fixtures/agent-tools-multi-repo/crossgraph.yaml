@@ -1,0 +1,12 @@
+name: agent-tools-demo
+repos:
+  - name: gateway
+    path: ./gateway
+  - name: order-service
+    path: ./order-service
+  - name: workflow
+    path: ./workflow
+  - name: fulfillment-worker
+    path: ./fulfillment-worker
+database:
+  url: sqlite:///./.crossgraph/graph.db

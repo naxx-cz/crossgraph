@@ -284,6 +284,9 @@ uv run crossgraph scan --repo order-service --repo frontend
 uv run crossgraph import-scip ./indexes/order-service.scip --repo order-service
 uv run crossgraph search OrderController
 uv run crossgraph impact orders
+uv run crossgraph impact-diff --repo order-service --git-ref HEAD~1..HEAD
+uv run crossgraph orphans --kind topic --kind http_endpoint
+uv run crossgraph explain-flow "POST /orders" --target order-events
 ```
 
 The first `crossgraph scan` indexes every configured repository and records per-repo `last_commit_sha` plus per-file `content_sha256` / `mtime` in SQLite or PostgreSQL. Later scans are incremental:
@@ -295,7 +298,7 @@ The first `crossgraph scan` indexes every configured repository and records per-
 
 `--full` rebuilds the graph from scratch. `--repo <name>` (repeatable) reindexes only the named repositories. Scan output includes `repos_scanned`, `files_added`, `files_modified`, `files_deleted`, `files_unchanged`, `duration_ms`, and `incremental`.
 
-Ready-made fixtures live in `tests/fixtures/multi-repo`, `tests/fixtures/jvm-multi-repo`, `tests/fixtures/messaging-multi-repo`, `tests/fixtures/rpc-multi-repo`, `tests/fixtures/web-multi-repo`, `tests/fixtures/backends-multi-repo`, `tests/fixtures/infra-multi-repo`, `tests/fixtures/bpmn-multi-repo`, `tests/fixtures/artifacts-multi-repo`, `tests/fixtures/contracts-multi-repo`, and `tests/fixtures/datastores-multi-repo`.
+Ready-made fixtures live in `tests/fixtures/multi-repo`, `tests/fixtures/jvm-multi-repo`, `tests/fixtures/messaging-multi-repo`, `tests/fixtures/rpc-multi-repo`, `tests/fixtures/web-multi-repo`, `tests/fixtures/backends-multi-repo`, `tests/fixtures/infra-multi-repo`, `tests/fixtures/bpmn-multi-repo`, `tests/fixtures/artifacts-multi-repo`, `tests/fixtures/contracts-multi-repo`, `tests/fixtures/datastores-multi-repo`, and `tests/fixtures/agent-tools-multi-repo`.
 
 ```bash
 uv run crossgraph scan --config tests/fixtures/multi-repo/crossgraph.yaml --workspace tests/fixtures/multi-repo
@@ -364,6 +367,35 @@ When the server is started with `--readonly`, `/reindex` and `/webhooks/git` ret
 | `list_boundaries` | HTTP, OpenAPI, SQL, Kafka, RabbitMQ, NATS, SQS, SNS, gRPC, GraphQL, Kubernetes, infra, BPMN, DMN, artifact, SOAP, schema, Redis, MongoDB, Elasticsearch, S3, and SCIP boundaries |
 | `trace_cross_repo` | Cross-repo hops from a node |
 | `blast_radius` | Downstream/upstream impact across repos |
+| `impact_of_diff` | Blast radius of a git diff, changed files, or git ref |
+| `find_orphan_boundaries` | Dangling topics, unresolved clients, unused datastores, unimplemented workflow tasks, unused schemas |
+| `explain_flow` | End-to-end hops, Mermaid diagram, and narrative for a boundary or path |
+
+### Agent-first query tools
+
+These tools are designed so a coding agent can answer impact, hygiene, and flow questions in one call.
+
+`impact_of_diff` accepts `repo` plus one of `diff` (unified `git diff` text), `changed_files`, or `git_ref` (for example `HEAD~1..HEAD` when the repository path is on disk). It maps changed files and hunk line ranges onto graph nodes, then walks the cross-repo blast radius up to `max_depth` (default 3). The result includes `touched_boundaries`, `impacted_repos` with files, boundary names, edge types, hop count, and risk (`high` for contracts, schemas, topics, tables, BPMN, and artifacts; `medium` for HTTP, gRPC, cache, and storage; `low` for internal-only changes), plus `recommended_checks` and a one-paragraph `summary`.
+
+```bash
+uv run crossgraph impact-diff --repo order-service --changed-file src/main/java/com/example/orders/OrderEvents.java
+uv run crossgraph impact-diff --repo order-service --diff ./change.diff
+```
+
+`find_orphan_boundaries` scans for asymmetric boundaries: topics with producers and no consumers, consumers with no producers, HTTP/gRPC/GraphQL/SOAP clients with no handler, uncalled endpoints, write-only or read-only tables and datastores, unimplemented BPMN/DMN tasks, and schemas with zero consumers. Optional `repo` and `kinds` filters narrow the scan. CLI: `crossgraph orphans`.
+
+```bash
+uv run crossgraph orphans
+uv run crossgraph orphans --repo order-service --kind topic --kind s3_bucket
+```
+
+`explain_flow` starts from a boundary name, symbol, endpoint such as `POST /orders`, topic, BPMN process key, or node ID. Optional `target` switches from downstream/upstream/both traversal to shortest-path search. The payload includes ordered `hops`, `repos_involved`, a `flowchart LR` `mermaid` diagram, and a plain-text `narrative`.
+
+```bash
+uv run crossgraph explain-flow "POST /orders"
+uv run crossgraph explain-flow createOrder --target order-archive --direction downstream
+```
+
 
 ## Storage
 

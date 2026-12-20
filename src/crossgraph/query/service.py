@@ -6,36 +6,11 @@ from collections import defaultdict, deque
 from typing import Any
 
 from crossgraph.models import BOUNDARY_EDGES, Edge, Node, NodeKind
+from crossgraph.query.common import BOUNDARY_NODE_KINDS
+from crossgraph.query.flow import explain_flow
+from crossgraph.query.impact import impact_of_diff
+from crossgraph.query.orphans import find_orphan_boundaries
 from crossgraph.store import GraphStore
-
-BOUNDARY_NODE_KINDS = {
-    NodeKind.HTTP_ENDPOINT,
-    NodeKind.HTTP_CLIENT_CALL,
-    NodeKind.DB_TABLE,
-    NodeKind.KAFKA_TOPIC,
-    NodeKind.RABBITMQ_QUEUE,
-    NodeKind.RABBITMQ_EXCHANGE,
-    NodeKind.NATS_SUBJECT,
-    NodeKind.SQS_QUEUE,
-    NodeKind.SNS_TOPIC,
-    NodeKind.GRPC_SERVICE,
-    NodeKind.GRPC_METHOD,
-    NodeKind.GRAPHQL_OPERATION,
-    NodeKind.K8S_SERVICE,
-    NodeKind.INFRA_SERVICE,
-    NodeKind.BPMN_PROCESS,
-    NodeKind.BPMN_TASK_TOPIC,
-    NodeKind.BPMN_MESSAGE,
-    NodeKind.DMN_DECISION,
-    NodeKind.ARTIFACT,
-    NodeKind.SOAP_OPERATION,
-    NodeKind.SCHEMA_TYPE,
-    NodeKind.REDIS_KEY,
-    NodeKind.MONGO_COLLECTION,
-    NodeKind.ELASTICSEARCH_INDEX,
-    NodeKind.S3_BUCKET,
-    NodeKind.SCIP_SYMBOL,
-}
 
 
 class QueryService:
@@ -198,6 +173,49 @@ class QueryService:
             "by_kind": dict(by_kind),
         }
 
+    def impact_of_diff(
+        self,
+        repo: str,
+        *,
+        diff: str | None = None,
+        changed_files: list[str] | None = None,
+        git_ref: str | None = None,
+        max_depth: int = 3,
+    ) -> dict[str, Any]:
+        return impact_of_diff(
+            self.store,
+            repo=repo,
+            diff=diff,
+            changed_files=changed_files,
+            git_ref=git_ref,
+            max_depth=max_depth,
+        )
+
+    def find_orphan_boundaries(
+        self,
+        *,
+        repo: str | None = None,
+        kinds: list[str] | None = None,
+    ) -> dict[str, Any]:
+        return find_orphan_boundaries(self.store, repo=repo, kinds=kinds)
+
+    def explain_flow(
+        self,
+        start: str,
+        *,
+        target: str | None = None,
+        direction: str = "downstream",
+        max_depth: int = 5,
+    ) -> dict[str, Any]:
+        return explain_flow(
+            self.store,
+            start=start,
+            target=target,
+            direction=direction,
+            max_depth=max_depth,
+            resolve=self._resolve_one,
+        )
+
     def _resolve_one(self, name_or_id: str) -> Node | None:
         direct = self.store.get_node(name_or_id)
         if direct:
@@ -232,7 +250,6 @@ class QueryService:
             NodeKind.MONGO_COLLECTION: 1,
             NodeKind.ELASTICSEARCH_INDEX: 1,
             NodeKind.S3_BUCKET: 1,
-            NodeKind.SCIP_SYMBOL: 0,
             NodeKind.HTTP_CLIENT_CALL: 2,
             NodeKind.FILE: 3,
             NodeKind.REPOSITORY: 4,
