@@ -35,7 +35,7 @@ Health checks:
 ```bash
 docker build -t crossgraph:0.1.0 .
 # or
-docker pull ghcr.io/palaondra/crossgraph:latest
+docker pull ghcr.io/naxx-cz/crossgraph:latest
 ```
 
 2. Edit `configmap.yaml` so `repos[].path` matches directories on the repos PVC (`/repos/<name>`).
