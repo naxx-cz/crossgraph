@@ -1,0 +1,12 @@
+name: datastores-multi-repo
+repos:
+  - name: java-orders
+    path: ./java-orders
+  - name: python-billing
+    path: ./python-billing
+  - name: ts-gateway
+    path: ./ts-gateway
+  - name: go-fulfillment
+    path: ./go-fulfillment
+database:
+  url: sqlite:///./.crossgraph/graph.db

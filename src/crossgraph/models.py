@@ -32,6 +32,10 @@ class NodeKind(StrEnum):
     ARTIFACT = "artifact"
     SOAP_OPERATION = "soap_operation"
     SCHEMA_TYPE = "schema_type"
+    REDIS_KEY = "redis_key"
+    MONGO_COLLECTION = "mongo_collection"
+    ELASTICSEARCH_INDEX = "elasticsearch_index"
+    S3_BUCKET = "s3_bucket"
 
 
 class SymbolKind(StrEnum):
@@ -87,6 +91,16 @@ class EdgeKind(StrEnum):
     SOAP_CALLS = "SOAP_CALLS"
     SCHEMA_DEFINES = "SCHEMA_DEFINES"
     SCHEMA_USES = "SCHEMA_USES"
+    REDIS_READS = "REDIS_READS"
+    REDIS_WRITES = "REDIS_WRITES"
+    REDIS_PUBLISHES = "REDIS_PUBLISHES"
+    REDIS_SUBSCRIBES = "REDIS_SUBSCRIBES"
+    MONGO_READS = "MONGO_READS"
+    MONGO_WRITES = "MONGO_WRITES"
+    ELASTICSEARCH_READS = "ELASTICSEARCH_READS"
+    ELASTICSEARCH_WRITES = "ELASTICSEARCH_WRITES"
+    S3_READS = "S3_READS"
+    S3_WRITES = "S3_WRITES"
 
 
 INTRA_REPO_EDGES = frozenset(
@@ -141,6 +155,16 @@ BOUNDARY_EDGES = frozenset(
         EdgeKind.SOAP_CALLS,
         EdgeKind.SCHEMA_DEFINES,
         EdgeKind.SCHEMA_USES,
+        EdgeKind.REDIS_READS,
+        EdgeKind.REDIS_WRITES,
+        EdgeKind.REDIS_PUBLISHES,
+        EdgeKind.REDIS_SUBSCRIBES,
+        EdgeKind.MONGO_READS,
+        EdgeKind.MONGO_WRITES,
+        EdgeKind.ELASTICSEARCH_READS,
+        EdgeKind.ELASTICSEARCH_WRITES,
+        EdgeKind.S3_READS,
+        EdgeKind.S3_WRITES,
     }
 )
 
@@ -165,6 +189,10 @@ SHARED_BOUNDARY_KINDS = frozenset(
         NodeKind.ARTIFACT,
         NodeKind.SOAP_OPERATION,
         NodeKind.SCHEMA_TYPE,
+        NodeKind.REDIS_KEY,
+        NodeKind.MONGO_COLLECTION,
+        NodeKind.ELASTICSEARCH_INDEX,
+        NodeKind.S3_BUCKET,
     }
 )
 

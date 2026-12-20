@@ -1,4 +1,4 @@
-"""Deterministic cross-repo linker for HTTP, SQL, messaging, gRPC, GraphQL, OpenAPI, infra, BPMN, DMN, artifacts, SOAP, and schemas."""
+"""Deterministic cross-repo linker for HTTP, SQL, messaging, gRPC, GraphQL, OpenAPI, infra, BPMN, DMN, artifacts, SOAP, schemas, Redis, MongoDB, Elasticsearch, and S3."""
 
 from __future__ import annotations
 

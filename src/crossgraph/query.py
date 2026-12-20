@@ -30,6 +30,10 @@ BOUNDARY_NODE_KINDS = {
     NodeKind.ARTIFACT,
     NodeKind.SOAP_OPERATION,
     NodeKind.SCHEMA_TYPE,
+    NodeKind.REDIS_KEY,
+    NodeKind.MONGO_COLLECTION,
+    NodeKind.ELASTICSEARCH_INDEX,
+    NodeKind.S3_BUCKET,
 }
 
 
@@ -163,6 +167,10 @@ class QueryService:
                 NodeKind.ARTIFACT,
                 NodeKind.SOAP_OPERATION,
                 NodeKind.SCHEMA_TYPE,
+                NodeKind.REDIS_KEY,
+                NodeKind.MONGO_COLLECTION,
+                NodeKind.ELASTICSEARCH_INDEX,
+                NodeKind.S3_BUCKET,
             }:
                 by_repo["_shared"].append(node.to_dict())
         return {
@@ -204,6 +212,10 @@ class QueryService:
             NodeKind.ARTIFACT: 1,
             NodeKind.SOAP_OPERATION: 1,
             NodeKind.SCHEMA_TYPE: 1,
+            NodeKind.REDIS_KEY: 1,
+            NodeKind.MONGO_COLLECTION: 1,
+            NodeKind.ELASTICSEARCH_INDEX: 1,
+            NodeKind.S3_BUCKET: 1,
             NodeKind.HTTP_CLIENT_CALL: 2,
             NodeKind.FILE: 3,
             NodeKind.REPOSITORY: 4,
