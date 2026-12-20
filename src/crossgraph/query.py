@@ -34,6 +34,7 @@ BOUNDARY_NODE_KINDS = {
     NodeKind.MONGO_COLLECTION,
     NodeKind.ELASTICSEARCH_INDEX,
     NodeKind.S3_BUCKET,
+    NodeKind.SCIP_SYMBOL,
 }
 
 
@@ -68,14 +69,19 @@ class QueryService:
     ) -> list[dict[str, Any]]:
         nodes = self.store.search(query, kind=kind or NodeKind.SYMBOL, limit=limit * 2)
         if kind is None:
-            # Prefer symbols but also return boundary hits for agent queries.
-            extra = self.store.search(query, limit=limit)
+            # Prefer symbols but also return SCIP and boundary hits for agent queries.
+            extra = self.store.search(query, kind=NodeKind.SCIP_SYMBOL, limit=limit)
+            extra.extend(self.store.search(query, limit=limit))
             seen = {node.id for node in nodes}
             for node in extra:
                 if node.id not in seen:
                     nodes.append(node)
                     seen.add(node.id)
-        filtered = [node for node in nodes if repo is None or node.repo == repo]
+        filtered = [
+            node
+            for node in nodes
+            if repo is None or node.repo == repo or repo in (node.extra.get("repos") or [])
+        ]
         return [node.to_dict() for node in filtered[:limit]]
 
     def get_symbol_context(self, name_or_id: str) -> dict[str, Any]:
@@ -127,7 +133,15 @@ class QueryService:
         if start is None:
             return {"error": f"No node found for {name_or_id!r}"}
         nodes, edges = self._walk(start.id, depth=depth, boundary_only=True)
-        repos = sorted({node.repo for node in nodes if node.repo})
+        repos = sorted(
+            {node.repo for node in nodes if node.repo}
+            | {
+                str(repo_name)
+                for node in nodes
+                for repo_name in (node.extra.get("repos") or [])
+                if repo_name
+            }
+        )
         return {
             "start": start.to_dict(),
             "repos": repos,
@@ -171,6 +185,7 @@ class QueryService:
                 NodeKind.MONGO_COLLECTION,
                 NodeKind.ELASTICSEARCH_INDEX,
                 NodeKind.S3_BUCKET,
+                NodeKind.SCIP_SYMBOL,
             }:
                 by_repo["_shared"].append(node.to_dict())
         return {
@@ -192,6 +207,7 @@ class QueryService:
             return None
         # Prefer exact symbol / boundary matches.
         priority = {
+            NodeKind.SCIP_SYMBOL: 0,
             NodeKind.SYMBOL: 0,
             NodeKind.HTTP_ENDPOINT: 1,
             NodeKind.DB_TABLE: 1,
@@ -216,11 +232,20 @@ class QueryService:
             NodeKind.MONGO_COLLECTION: 1,
             NodeKind.ELASTICSEARCH_INDEX: 1,
             NodeKind.S3_BUCKET: 1,
+            NodeKind.SCIP_SYMBOL: 0,
             NodeKind.HTTP_CLIENT_CALL: 2,
             NodeKind.FILE: 3,
             NodeKind.REPOSITORY: 4,
         }
-        matches.sort(key=lambda node: (priority.get(node.kind, 9), node.qualified_name))
+        matches.sort(
+            key=lambda node: (
+                0
+                if node.kind == NodeKind.SCIP_SYMBOL
+                and name_or_id in {node.name, node.qualified_name, node.id}
+                else priority.get(node.kind, 9),
+                node.qualified_name,
+            )
+        )
         return matches[0]
 
     def _walk(

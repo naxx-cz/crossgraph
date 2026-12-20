@@ -41,6 +41,7 @@ IGNORE_DIR_NAMES = frozenset(
 class RepoConfig:
     name: str
     path: Path
+    scip_index: Path | None = None
 
 
 @dataclass
@@ -108,7 +109,8 @@ def parse_config(data: dict[str, Any], workspace: Path) -> CrossGraphConfig:
             continue
         name = str(item.get("name") or Path(str(item.get("path", "."))).name)
         repo_path = (workspace / str(item.get("path", name))).resolve()
-        repos.append(RepoConfig(name=name, path=repo_path))
+        scip_index = _optional_path(workspace, item.get("scip_index"))
+        repos.append(RepoConfig(name=name, path=repo_path, scip_index=scip_index))
     if not repos:
         repos = discover_repos(workspace)
     database = data.get("database") or {}
@@ -120,6 +122,15 @@ def parse_config(data: dict[str, Any], workspace: Path) -> CrossGraphConfig:
         db_url=str(db_url) if db_url else None,
         ignore=list(data.get("ignore") or []),
     )
+
+
+def _optional_path(workspace: Path, value: Any) -> Path | None:
+    if not value:
+        return None
+    path = Path(str(value)).expanduser()
+    if not path.is_absolute():
+        path = workspace / path
+    return path.resolve()
 
 
 def discover_repos(workspace: Path) -> list[RepoConfig]:

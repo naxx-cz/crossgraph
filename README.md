@@ -2,23 +2,23 @@
 
 CrossGraph is an open-source multi-repo code and system graph engine with an MCP server for AI coding agents and Kubernetes agent harnesses.
 
-It indexes many repositories into one graph: source symbols, HTTP APIs, OpenAPI / Swagger contracts, SQL tables, schema migrations, Kafka topics, RabbitMQ queues/exchanges, NATS subjects, AWS SQS/SNS destinations, gRPC methods, GraphQL operations, Kubernetes / Helm / Compose service wiring, BPMN / DMN workflows, published library artifacts, SOAP / WSDL / XSD operations, Avro / JSON Schema contracts, Redis keys, MongoDB collections, Elasticsearch indices, and S3 buckets. Agents can then search, trace cross-repo calls, and compute blast radius before changing code.
+It indexes many repositories into one graph: source symbols, HTTP APIs, OpenAPI / Swagger contracts, SQL tables, schema migrations, Kafka topics, RabbitMQ queues/exchanges, NATS subjects, AWS SQS/SNS destinations, gRPC methods, GraphQL operations, Kubernetes / Helm / Compose service wiring, BPMN / DMN workflows, published library artifacts, SOAP / WSDL / XSD operations, Avro / JSON Schema contracts, Redis keys, MongoDB collections, Elasticsearch indices, S3 buckets, and optional compiler-grade SCIP symbols. Agents can then search, trace cross-repo calls, and compute blast radius before changing code.
 
 ## Architecture
 
 1. **Scan** reads `crossgraph.yaml` (or discovers git repos in a workspace) and walks each repository. The default scan is incremental: Git diffs and SHA-256 file hashes skip unchanged files, re-extract added or modified files, prune deleted files, and refresh cross-repo linker edges.
 2. **Extract** uses tree-sitter language plugins plus framework, SQL (`sqlglot`), messaging, gRPC / Protobuf, GraphQL, OpenAPI / Swagger, Node.js / frontend HTTP, Python / Go / .NET backend, schema-migration, infrastructure, BPMN / DMN, build-manifest artifact, SOAP / WSDL / XSD, Avro / JSON Schema, and Redis / MongoDB / Elasticsearch / S3 extractors.
-3. **Link** deterministically connects HTTP clients to endpoints, OpenAPI contracts to matching servers, SQL readers/writers to shared tables, Kafka/RabbitMQ/NATS/SQS/SNS producers to consumers, gRPC / GraphQL callers to shared methods and operations, env-var HTTP clients to the service named by Kubernetes, Helm, Compose, or properties, BPMN processes to delegates, task workers, messages, called processes, and DMN decisions, consumed Maven / npm / Go / PyPI / NuGet coordinates to artifacts published by repositories in the workspace, SOAP servers and clients to shared WSDL operations, Avro / JSON Schema / XSD types to the code and Kafka producers or consumers that use them, and Redis / MongoDB / Elasticsearch / S3 readers and writers that share the same normalized key, collection, index, or bucket.
+3. **Link** deterministically connects HTTP clients to endpoints, OpenAPI contracts to matching servers, SQL readers/writers to shared tables, Kafka/RabbitMQ/NATS/SQS/SNS producers to consumers, gRPC / GraphQL callers to shared methods and operations, env-var HTTP clients to the service named by Kubernetes, Helm, Compose, or properties, BPMN processes to delegates, task workers, messages, called processes, and DMN decisions, consumed Maven / npm / Go / PyPI / NuGet coordinates to artifacts published by repositories in the workspace, SOAP servers and clients to shared WSDL operations, Avro / JSON Schema / XSD types to the code and Kafka producers or consumers that use them, Redis / MongoDB / Elasticsearch / S3 readers and writers that share the same normalized key, collection, index, or bucket, and SCIP definitions / references / implementations that share a canonical symbol across repositories.
 4. **Store** persists the graph in SQLite (default, WAL + FTS5) or PostgreSQL.
 5. **Serve** exposes CLI commands and MCP tools over stdio or Streamable HTTP.
 
 ### Graph model
 
-**Nodes:** `repository`, `file`, `symbol` (`class`, `interface`, `function`, `method`), `http_endpoint`, `http_client_call`, `db_table`, `kafka_topic`, `rabbitmq_queue`, `rabbitmq_exchange`, `nats_subject`, `sqs_queue`, `sns_topic`, `grpc_service`, `grpc_method`, `graphql_operation`, `k8s_service`, `infra_service`, `bpmn_process`, `bpmn_task_topic`, `bpmn_message`, `dmn_decision`, `artifact`, `soap_operation`, `schema_type`, `redis_key`, `mongo_collection`, `elasticsearch_index`, `s3_bucket`.
+**Nodes:** `repository`, `file`, `symbol` (`class`, `interface`, `function`, `method`), `http_endpoint`, `http_client_call`, `db_table`, `kafka_topic`, `rabbitmq_queue`, `rabbitmq_exchange`, `nats_subject`, `sqs_queue`, `sns_topic`, `grpc_service`, `grpc_method`, `graphql_operation`, `k8s_service`, `infra_service`, `bpmn_process`, `bpmn_task_topic`, `bpmn_message`, `dmn_decision`, `artifact`, `soap_operation`, `schema_type`, `redis_key`, `mongo_collection`, `elasticsearch_index`, `s3_bucket`, `scip_symbol`.
 
 **Intra-repo edges:** `CONTAINS`, `DEFINES`, `CALLS`, `IMPORTS`, `INHERITS`.
 
-**Cross-repo edges:** `HTTP_CALLS`, `SQL_READS`, `SQL_WRITES`, `SQL_DEFINES`, `SQL_REFERENCES`, `KAFKA_PRODUCES`, `KAFKA_CONSUMES`, `RABBITMQ_PUBLISHES`, `RABBITMQ_CONSUMES`, `NATS_PUBLISHES`, `NATS_CONSUMES`, `SQS_SENDS`, `SQS_CONSUMES`, `SNS_PUBLISHES`, `GRPC_DEFINES`, `GRPC_IMPLEMENTS`, `GRPC_CALLS`, `GRAPHQL_DEFINES`, `GRAPHQL_RESOLVES`, `GRAPHQL_CALLS`, `OPENAPI_DEFINES`, `DEPENDS_ON`, `BPMN_DEFINES`, `BPMN_CALLS_PROCESS`, `BPMN_DELEGATES_TO`, `BPMN_PUBLISHES_TASK`, `BPMN_HANDLES_TASK`, `BPMN_STARTS_PROCESS`, `BPMN_SENDS_MESSAGE`, `BPMN_RECEIVES_MESSAGE`, `DMN_DEFINES`, `DMN_EVALUATES`, `PROVIDES_ARTIFACT`, `DEPENDS_ON_ARTIFACT`, `IMPORTS_BOM`, `SOAP_DEFINES`, `SOAP_IMPLEMENTS`, `SOAP_CALLS`, `SCHEMA_DEFINES`, `SCHEMA_USES`, `REDIS_READS`, `REDIS_WRITES`, `REDIS_PUBLISHES`, `REDIS_SUBSCRIBES`, `MONGO_READS`, `MONGO_WRITES`, `ELASTICSEARCH_READS`, `ELASTICSEARCH_WRITES`, `S3_READS`, `S3_WRITES`.
+**Cross-repo edges:** `HTTP_CALLS`, `SQL_READS`, `SQL_WRITES`, `SQL_DEFINES`, `SQL_REFERENCES`, `KAFKA_PRODUCES`, `KAFKA_CONSUMES`, `RABBITMQ_PUBLISHES`, `RABBITMQ_CONSUMES`, `NATS_PUBLISHES`, `NATS_CONSUMES`, `SQS_SENDS`, `SQS_CONSUMES`, `SNS_PUBLISHES`, `GRPC_DEFINES`, `GRPC_IMPLEMENTS`, `GRPC_CALLS`, `GRAPHQL_DEFINES`, `GRAPHQL_RESOLVES`, `GRAPHQL_CALLS`, `OPENAPI_DEFINES`, `DEPENDS_ON`, `BPMN_DEFINES`, `BPMN_CALLS_PROCESS`, `BPMN_DELEGATES_TO`, `BPMN_PUBLISHES_TASK`, `BPMN_HANDLES_TASK`, `BPMN_STARTS_PROCESS`, `BPMN_SENDS_MESSAGE`, `BPMN_RECEIVES_MESSAGE`, `DMN_DEFINES`, `DMN_EVALUATES`, `PROVIDES_ARTIFACT`, `DEPENDS_ON_ARTIFACT`, `IMPORTS_BOM`, `SOAP_DEFINES`, `SOAP_IMPLEMENTS`, `SOAP_CALLS`, `SCHEMA_DEFINES`, `SCHEMA_USES`, `REDIS_READS`, `REDIS_WRITES`, `REDIS_PUBLISHES`, `REDIS_SUBSCRIBES`, `MONGO_READS`, `MONGO_WRITES`, `ELASTICSEARCH_READS`, `ELASTICSEARCH_WRITES`, `S3_READS`, `S3_WRITES`, `SCIP_DEFINES`, `SCIP_REFERENCES`, `SCIP_IMPLEMENTS`.
 
 Language grammars are loaded optionally. If a grammar package is missing, CrossGraph skips that language and continues.
 
@@ -208,6 +208,48 @@ Contract extractors live under `src/crossgraph/extract/contracts/` (`soap.py`, `
 
 Datastore extractors live under `src/crossgraph/extract/datastores/` (`redis.py`, `mongo.py`, `elasticsearch.py`, `s3.py`). Redis keys normalize interpolated or concatenated segments to `{}` (`"order:" + id`, `` `order:${id}` ``, and `f"order:{id}"` all become `order:{}`) so readers and writers meet across repositories. Pub/sub channels are keyed as `channel:<name>`. Shared collection, index, and bucket names use the literal identifier from annotations or client calls. These four boundary kinds are visible in `list_boundaries`, `trace_cross_repo`, and `blast_radius`.
 
+### Optional SCIP index import
+
+CrossGraph can ingest standard Sourcegraph **SCIP** (`.scip` protobuf) indexes produced by compiler-backed indexers. Runtime import does not require `scip-java`, `scip-typescript`, `scip-go`, `scip-python`, or any other SCIP binary: CrossGraph decodes the protobuf payload itself and stores `scip_symbol` nodes plus `SCIP_DEFINES`, `SCIP_REFERENCES`, and `SCIP_IMPLEMENTS` edges. Canonical symbols drop the package version so a definition in one repository still matches references after a patch or minor bump. Imported edges carry `source: "scip"` so agents can tell compiler-verified hops from heuristic extractors.
+
+Generate indexes with the usual SCIP tools, then import them:
+
+```bash
+# Java / Kotlin / Scala
+scip-java index --output shared-dto.scip
+
+# TypeScript / JavaScript
+scip-typescript index --output frontend.scip
+
+# Go
+scip-go --output order-service.scip
+
+# Python
+scip-python index --output inventory.scip --project-name inventory
+
+uv run crossgraph scan
+uv run crossgraph import-scip ./shared-dto.scip --repo shared-dto
+uv run crossgraph import-scip ./indexes --repo order-service
+uv run crossgraph import-scip ./indexes
+```
+
+`import-scip` is idempotent per repository: re-importing replaces that repo's previous SCIP nodes and edges and leaves Tree-sitter symbols and other boundary data in place. A directory of `<repo>.scip` files imports each stem as the repository name. `crossgraph scan` also ingests configured indexes automatically:
+
+```yaml
+name: commerce-demo
+repos:
+  - name: shared-dto
+    path: ./shared-dto
+    scip_index: ./indexes/shared-dto.scip
+  - name: order-service
+    path: ./order-service
+    scip_index: ./indexes/order-service.scip
+database:
+  url: sqlite:///./.crossgraph/graph.db
+```
+
+SCIP symbols appear in `search_symbols`, `list_boundaries`, `trace_cross_repo`, and `blast_radius`. Streamable HTTP also accepts `POST /import-scip` with `{"path": "./indexes/shared-dto.scip", "repo": "shared-dto"}` or an empty body to import every configured `scip_index`.
+
 ## Quickstart
 
 Requires Python 3.12+ and [uv](https://docs.astral.sh/uv/).
@@ -226,6 +268,7 @@ repos:
     path: ./frontend
   - name: order-service
     path: ./order-service
+    scip_index: ./indexes/order-service.scip
   - name: inventory-service
     path: ./inventory-service
 database:
@@ -238,6 +281,7 @@ Scan, search, and inspect impact:
 uv run crossgraph scan
 uv run crossgraph scan --full
 uv run crossgraph scan --repo order-service --repo frontend
+uv run crossgraph import-scip ./indexes/order-service.scip --repo order-service
 uv run crossgraph search OrderController
 uv run crossgraph impact orders
 ```
@@ -247,7 +291,7 @@ The first `crossgraph scan` indexes every configured repository and records per-
 - Git repositories use `git diff --name-status <last_commit_sha>..HEAD` and `git status --porcelain`, falling back to content hashes after a force-push, shallow clone, or missing commit.
 - Non-git folders compare SHA-256 hashes.
 - Unchanged files are skipped. Added or modified files are re-extracted after the previous nodes and edges for that file are removed. Deleted files drop their symbols, boundaries, and stale cross-repo edges.
-- Cross-repo linking is recomputed from the current boundary nodes so `HTTP_CALLS`, messaging, OpenAPI, infra, BPMN, artifact, SOAP, schema, Redis, MongoDB, Elasticsearch, and S3 links stay consistent.
+- Cross-repo linking is recomputed from the current boundary nodes so `HTTP_CALLS`, messaging, OpenAPI, infra, BPMN, artifact, SOAP, schema, Redis, MongoDB, Elasticsearch, S3, and SCIP links stay consistent. Configured `scip_index` files are re-imported after the scan.
 
 `--full` rebuilds the graph from scratch. `--repo <name>` (repeatable) reindexes only the named repositories. Scan output includes `repos_scanned`, `files_added`, `files_modified`, `files_deleted`, `files_unchanged`, `duration_ms`, and `incremental`.
 
@@ -285,7 +329,7 @@ Kubernetes / remote harness (Streamable HTTP):
 uv run crossgraph serve --transport streamable-http --host 0.0.0.0 --port 8000
 ```
 
-The MCP endpoint is `http://<host>:8000/mcp`. Health checks are available at `/health` and `/ready`. Streamable HTTP also exposes `POST /reindex` and `POST /webhooks/git`.
+The MCP endpoint is `http://<host>:8000/mcp`. Health checks are available at `/health` and `/ready`. Streamable HTTP also exposes `POST /reindex`, `POST /import-scip`, and `POST /webhooks/git`.
 
 ### Incremental reindex and Git webhooks
 
@@ -317,7 +361,7 @@ When the server is started with `--readonly`, `/reindex` and `/webhooks/git` ret
 | `list_repos` | Indexed repositories and counts |
 | `search_symbols` | Search symbols and related nodes |
 | `get_symbol_context` | Node, file, neighbors, and edges |
-| `list_boundaries` | HTTP, OpenAPI, SQL, Kafka, RabbitMQ, NATS, SQS, SNS, gRPC, GraphQL, Kubernetes, infra, BPMN, DMN, artifact, SOAP, schema, Redis, MongoDB, Elasticsearch, and S3 boundaries |
+| `list_boundaries` | HTTP, OpenAPI, SQL, Kafka, RabbitMQ, NATS, SQS, SNS, gRPC, GraphQL, Kubernetes, infra, BPMN, DMN, artifact, SOAP, schema, Redis, MongoDB, Elasticsearch, S3, and SCIP boundaries |
 | `trace_cross_repo` | Cross-repo hops from a node |
 | `blast_radius` | Downstream/upstream impact across repos |
 

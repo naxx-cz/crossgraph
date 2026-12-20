@@ -258,6 +258,36 @@ class GraphStore:
             conn.execute(delete(scan_repos_table).where(scan_repos_table.c.repo_name == repo_name))
             return deleted
 
+    def delete_scip_for_repo(self, repo_name: str) -> int:
+        """Remove one repository's SCIP edges without wiping Tree-sitter data."""
+        if self.readonly:
+            raise RuntimeError("Cannot write to a read-only CrossGraph store")
+        scip_kinds = {
+            str(EdgeKind.SCIP_DEFINES),
+            str(EdgeKind.SCIP_REFERENCES),
+            str(EdgeKind.SCIP_IMPLEMENTS),
+            str(EdgeKind.DEFINES),
+        }
+        with self.engine.begin() as conn:
+            rows = conn.execute(select(edges_table)).mappings().all()
+            edge_ids: list[int] = []
+            for row in rows:
+                extra = row["extra"] or {}
+                if isinstance(extra, str):
+                    extra = json.loads(extra)
+                kind = str(row["kind"])
+                if kind not in scip_kinds:
+                    continue
+                if extra.get("source") != "scip":
+                    continue
+                owner = extra.get("repo") or extra.get("source_repo")
+                if owner == repo_name:
+                    edge_ids.append(row["id"])
+            if edge_ids:
+                conn.execute(delete(edges_table).where(edges_table.c.id.in_(edge_ids)))
+            self._gc_orphan_shared(conn)
+            return len(edge_ids)
+
     def delete_linker_edges(self) -> int:
         if self.readonly:
             raise RuntimeError("Cannot write to a read-only CrossGraph store")

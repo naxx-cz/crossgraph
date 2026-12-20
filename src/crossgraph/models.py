@@ -36,6 +36,7 @@ class NodeKind(StrEnum):
     MONGO_COLLECTION = "mongo_collection"
     ELASTICSEARCH_INDEX = "elasticsearch_index"
     S3_BUCKET = "s3_bucket"
+    SCIP_SYMBOL = "scip_symbol"
 
 
 class SymbolKind(StrEnum):
@@ -101,6 +102,9 @@ class EdgeKind(StrEnum):
     ELASTICSEARCH_WRITES = "ELASTICSEARCH_WRITES"
     S3_READS = "S3_READS"
     S3_WRITES = "S3_WRITES"
+    SCIP_DEFINES = "SCIP_DEFINES"
+    SCIP_REFERENCES = "SCIP_REFERENCES"
+    SCIP_IMPLEMENTS = "SCIP_IMPLEMENTS"
 
 
 INTRA_REPO_EDGES = frozenset(
@@ -165,6 +169,9 @@ BOUNDARY_EDGES = frozenset(
         EdgeKind.ELASTICSEARCH_WRITES,
         EdgeKind.S3_READS,
         EdgeKind.S3_WRITES,
+        EdgeKind.SCIP_DEFINES,
+        EdgeKind.SCIP_REFERENCES,
+        EdgeKind.SCIP_IMPLEMENTS,
     }
 )
 
@@ -193,6 +200,7 @@ SHARED_BOUNDARY_KINDS = frozenset(
         NodeKind.MONGO_COLLECTION,
         NodeKind.ELASTICSEARCH_INDEX,
         NodeKind.S3_BUCKET,
+        NodeKind.SCIP_SYMBOL,
     }
 )
 
@@ -236,6 +244,10 @@ class Edge:
             discriminator = str(self.extra.get("routing_key"))
         elif self.extra.get("scope"):
             discriminator = str(self.extra.get("scope"))
+        elif self.extra.get("scip_range"):
+            discriminator = str(self.extra.get("scip_range"))
+        elif self.extra.get("source") == "scip" and self.extra.get("repo"):
+            discriminator = str(self.extra.get("repo"))
         return (self.src, self.dst, str(self.kind), discriminator)
 
 
