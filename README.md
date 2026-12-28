@@ -11,6 +11,7 @@ It indexes many repositories into one graph: source symbols, HTTP APIs, OpenAPI 
 Requires Python 3.12+ and [uv](https://docs.astral.sh/uv/).
 
 ```bash
+git clone https://github.com/naxx-cz/crossgraph.git && cd crossgraph
 uv sync --extra dev
 uv run crossgraph scan --config tests/fixtures/multi-repo/crossgraph.yaml --workspace tests/fixtures/multi-repo
 uv run crossgraph search OrderController --config tests/fixtures/multi-repo/crossgraph.yaml --workspace tests/fixtures/multi-repo
@@ -33,6 +34,81 @@ curl -sS http://127.0.0.1:8080/health
 ```
 
 MCP endpoint: `http://localhost:8080/mcp`. Details: [docs/docker-and-kubernetes.md](docs/docker-and-kubernetes.md).
+
+## Example output
+
+After scanning the bundled demo workspace (`tests/fixtures/multi-repo`), this command reports the blast radius of renaming the Kafka topic in `order-service` `OrderEvents.java` from `order-events` to `orders.created`:
+
+```bash
+uv run crossgraph scan \
+  --config tests/fixtures/multi-repo/crossgraph.yaml \
+  --workspace tests/fixtures/multi-repo
+
+cat > /tmp/order-events.diff << 'EOF'
+diff --git a/src/main/java/com/example/orders/OrderEvents.java b/src/main/java/com/example/orders/OrderEvents.java
+--- a/src/main/java/com/example/orders/OrderEvents.java
++++ b/src/main/java/com/example/orders/OrderEvents.java
+@@ -12,6 +12,6 @@ public class OrderEvents {
+     }
+ 
+     public void publishCreated(Order order) {
+-        kafkaTemplate.send("order-events", order.getSku());
++        kafkaTemplate.send("orders.created", order.getSku());
+     }
+ }
+EOF
+
+uv run crossgraph impact-diff \
+  --repo order-service \
+  --diff /tmp/order-events.diff \
+  --config tests/fixtures/multi-repo/crossgraph.yaml \
+  --workspace tests/fixtures/multi-repo
+```
+
+Abridged real output:
+
+```json
+{
+  "repo": "order-service",
+  "source": "diff",
+  "changed_files": [
+    {
+      "path": "src/main/java/com/example/orders/OrderEvents.java"
+    }
+  ],
+  "touched_boundaries": {
+    "kafka_topic": [
+      {
+        "id": "kafka_topic:order-events",
+        "kind": "kafka_topic",
+        "name": "order-events"
+      }
+    ]
+  },
+  "impacted_repos": [
+    {
+      "repo": "fulfillment",
+      "distance": 1,
+      "files": ["main.go"],
+      "boundaries": ["order-events"],
+      "risk": "high"
+    },
+    {
+      "repo": "inventory-service",
+      "distance": 1,
+      "files": ["app/messaging.py"],
+      "boundaries": ["order-events", "orders.queue"],
+      "risk": "high"
+    },
+    {
+      "repo": "order-service",
+      "distance": 0,
+      "risk": "high"
+    }
+  ],
+  "summary": "Change in order-service (diff) touches 1 file(s): src/main/java/com/example/orders/OrderEvents.java. Touched boundaries: kafka_topic: order-events. Downstream impact reaches fulfillment, inventory-service. High-risk repos: fulfillment, inventory-service."
+}
+```
 
 ## How it works
 
@@ -71,7 +147,7 @@ CLI default port remains `8000`. Docker, Compose, and `deploy/kubernetes/` use `
 ## Kubernetes
 
 ```bash
-docker build -t crossgraph:0.1.0 .
+docker build -t crossgraph:0.1.1 .
 kubectl apply -k deploy/kubernetes
 ```
 
@@ -93,6 +169,10 @@ uv sync --extra dev
 uv run ruff check
 uv run pytest
 ```
+
+## Glama
+
+[![naxx-cz/crossgraph MCP server](https://glama.ai/mcp/servers/naxx-cz/crossgraph/badges/score.svg)](https://glama.ai/mcp/servers/naxx-cz/crossgraph)
 
 ## License
 

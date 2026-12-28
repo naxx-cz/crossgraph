@@ -1,0 +1,61 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.naxx-cz/crossgraph",
+  "title": "CrossGraph",
+  "description": "Multi-repo code and infra graph for coding agents: cross-repo blast radius for HTTP, Kafka, SQL.",
+  "repository": {
+    "url": "https://github.com/naxx-cz/crossgraph",
+    "source": "github",
+    "id": "1503657122"
+  },
+  "websiteUrl": "https://github.com/naxx-cz/crossgraph",
+  "version": "0.1.1",
+  "packages": [
+    {
+      "registryType": "oci",
+      "identifier": "ghcr.io/naxx-cz/crossgraph:0.1.1",
+      "runtimeHint": "docker",
+      "transport": {
+        "type": "stdio"
+      },
+      "runtimeArguments": [
+        {
+          "type": "named",
+          "name": "--mount",
+          "value": "type=bind,src={workspace_path},dst=/workspace",
+          "description": "Mount the workspace that contains crossgraph.yaml and the repositories to index.",
+          "isRequired": true,
+          "variables": {
+            "workspace_path": {
+              "description": "Host path to the CrossGraph workspace directory.",
+              "format": "filepath",
+              "isRequired": true
+            }
+          }
+        }
+      ],
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "serve"
+        },
+        {
+          "type": "positional",
+          "value": "--transport"
+        },
+        {
+          "type": "positional",
+          "value": "stdio"
+        },
+        {
+          "type": "positional",
+          "value": "--workspace"
+        },
+        {
+          "type": "positional",
+          "value": "/workspace"
+        }
+      ]
+    }
+  ]
+}

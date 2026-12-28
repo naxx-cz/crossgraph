@@ -18,6 +18,8 @@ RUN uv sync --frozen --no-dev --no-editable
 
 FROM python:3.12-slim AS runtime
 
+LABEL io.modelcontextprotocol.server.name="io.github.naxx-cz/crossgraph"
+
 RUN apt-get update \
     && apt-get install -y --no-install-recommends git ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
