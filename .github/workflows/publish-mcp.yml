@@ -1,0 +1,109 @@
+name: Publish to MCP Registry
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Git tag whose server.json should be published
+        required: false
+        default: v0.1.1
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      MCP_PUBLISHER_VERSION: v1.8.47
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag || github.sha }}
+
+      - name: Wait for the OCI image in server.json
+        timeout-minutes: 10
+        run: |
+          python3 - <<'PY'
+          import json
+          import time
+          import urllib.error
+          import urllib.request
+
+          packages = json.load(open("server.json", encoding="utf-8")).get("packages", [])
+          oci = [pkg for pkg in packages if pkg.get("registryType") == "oci"]
+          if not oci:
+              raise SystemExit("server.json has no OCI package")
+
+          def ghcr_token(repo: str) -> str:
+              url = f"https://ghcr.io/token?service=ghcr.io&scope=repository:{repo}:pull"
+              with urllib.request.urlopen(url, timeout=15) as resp:
+                  return json.load(resp)["token"]
+
+          for pkg in oci:
+              identifier = pkg["identifier"]
+              host, _, remainder = identifier.partition("/")
+              if host != "ghcr.io" or ":" not in remainder:
+                  raise SystemExit(f"Unexpected OCI identifier: {identifier}")
+              repo, tag = remainder.rsplit(":", 1)
+              print(f"Waiting for {identifier}")
+              deadline = time.time() + 540
+              while True:
+                  token = ghcr_token(repo)
+                  req = urllib.request.Request(
+                      f"https://ghcr.io/v2/{repo}/manifests/{tag}",
+                      headers={
+                          "Authorization": f"Bearer {token}",
+                          "Accept": ",".join(
+                              [
+                                  "application/vnd.oci.image.index.v1+json",
+                                  "application/vnd.docker.distribution.manifest.list.v2+json",
+                                  "application/vnd.oci.image.manifest.v1+json",
+                                  "application/vnd.docker.distribution.manifest.v2+json",
+                              ]
+                          ),
+                      },
+                  )
+                  try:
+                      with urllib.request.urlopen(req, timeout=15) as resp:
+                          if resp.status == 200:
+                              print(f"Found {identifier}")
+                              break
+                  except urllib.error.HTTPError as exc:
+                      if exc.code not in {404, 401}:
+                          raise
+                  if time.time() >= deadline:
+                      raise SystemExit(f"Timed out waiting for {identifier}")
+                  time.sleep(15)
+          PY
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+
+      - name: Download and verify mcp-publisher
+        run: |
+          set -euo pipefail
+          os="$(uname -s | tr '[:upper:]' '[:lower:]')"
+          arch="$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')"
+          archive="mcp-publisher_${os}_${arch}.tar.gz"
+          base_url="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+
+          curl --fail --location --silent --show-error --output "$archive" "$base_url/$archive"
+          curl --fail --location --silent --show-error --output "$archive.sigstore.json" "$base_url/$archive.sigstore.json"
+          cosign verify-blob \
+            --bundle "$archive.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "$archive"
+          tar xzf "$archive" mcp-publisher
+          rm -f "$archive" "$archive.sigstore.json"
+
+      - name: Authenticate to MCP Registry
+        run: ./mcp-publisher login github-oidc
+
+      - name: Publish server to MCP Registry
+        run: ./mcp-publisher publish
