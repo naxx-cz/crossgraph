@@ -12,6 +12,30 @@
   "version": "0.1.1",
   "packages": [
     {
+      "registryType": "pypi",
+      "registryBaseUrl": "https://pypi.org",
+      "identifier": "crossgraph",
+      "version": "0.1.1",
+      "runtimeHint": "uvx",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "serve"
+        },
+        {
+          "type": "positional",
+          "value": "--transport"
+        },
+        {
+          "type": "positional",
+          "value": "stdio"
+        }
+      ]
+    },
+    {
       "registryType": "oci",
       "identifier": "ghcr.io/naxx-cz/crossgraph:0.1.1",
       "runtimeHint": "docker",

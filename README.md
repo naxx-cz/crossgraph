@@ -6,9 +6,23 @@ It indexes many repositories into one graph: source symbols, HTTP APIs, OpenAPI 
 
 ## Quick start
 
+### uvx in 60 seconds
+
+Requires [uv](https://docs.astral.sh/uv/). After the package is on PyPI, `uvx` runs CrossGraph without a clone:
+
+```bash
+uvx crossgraph init
+# edit crossgraph.yaml, then:
+uvx crossgraph scan
+uvx crossgraph search OrderController
+uvx crossgraph serve --transport stdio
+```
+
+Pin a release with `uvx crossgraph==0.1.1 serve --transport stdio`. MCP client configs that launch `uvx` are in [docs/mcp-clients.md](docs/mcp-clients.md). The first PyPI upload happens when a GitHub release is published and Trusted Publishing is configured.
+
 ### Local uv in 60 seconds
 
-Requires Python 3.12+ and [uv](https://docs.astral.sh/uv/).
+Requires Python 3.12+ and [uv](https://docs.astral.sh/uv/). Use this path to run the bundled demo workspace from a checkout:
 
 ```bash
 git clone https://github.com/naxx-cz/crossgraph.git && cd crossgraph
@@ -180,3 +194,5 @@ uv run pytest
 ## License
 
 MIT
+
+<!-- mcp-name: io.github.naxx-cz/crossgraph -->

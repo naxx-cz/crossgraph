@@ -12,6 +12,17 @@ CrossGraph does not clone repositories. Check out every service you want to inde
 
 ## Install
 
+After CrossGraph is published to PyPI:
+
+```bash
+uvx crossgraph --help
+uvx crossgraph init
+```
+
+`uvx crossgraph==0.1.1` pins a release. `pip install crossgraph` also installs the `crossgraph` console script.
+
+From a git checkout:
+
 ```bash
 git clone https://github.com/naxx-cz/crossgraph.git
 cd crossgraph

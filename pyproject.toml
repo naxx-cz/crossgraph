@@ -3,15 +3,21 @@ name = "crossgraph"
 version = "0.1.1"
 description = "Multi-repo code and system graph engine with an MCP server for AI coding agents."
 readme = "README.md"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.12"
 authors = [{ name = "CrossGraph contributors" }]
 keywords = ["mcp", "code-graph", "multi-repo", "static-analysis", "kubernetes"]
 classifiers = [
   "Development Status :: 3 - Alpha",
-  "License :: OSI Approved :: MIT License",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
   "Topic :: Software Development :: Libraries",
+  "Topic :: Software Development :: Quality Assurance",
+  "Typing :: Typed",
 ]
 dependencies = [
   "fastmcp>=2.12",
@@ -42,6 +48,10 @@ crossgraph = "crossgraph.cli:main"
 
 [project.urls]
 Homepage = "https://github.com/naxx-cz/crossgraph"
+Repository = "https://github.com/naxx-cz/crossgraph"
+Documentation = "https://github.com/naxx-cz/crossgraph/blob/main/docs/getting-started.md"
+Changelog = "https://github.com/naxx-cz/crossgraph/blob/main/CHANGELOG.md"
+Issues = "https://github.com/naxx-cz/crossgraph/issues"
 
 [build-system]
 requires = ["hatchling"]
@@ -52,6 +62,15 @@ only-packages = true
 
 [tool.hatch.build.targets.wheel.sources]
 "src" = ""
+
+[tool.hatch.build.targets.sdist]
+only-include = [
+  "src",
+  "README.md",
+  "LICENSE",
+  "CHANGELOG.md",
+  "pyproject.toml",
+]
 
 [tool.uv]
 package = true

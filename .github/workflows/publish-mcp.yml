@@ -23,23 +23,27 @@ jobs:
     runs-on: ubuntu-latest
     env:
       MCP_PUBLISHER_VERSION: v1.8.47
+      WAIT_FOR_PYPI: ${{ github.event_name == 'release' || github.event_name == 'workflow_dispatch' }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
         with:
           ref: ${{ github.event.release.tag_name || inputs.tag || github.sha }}
 
-      - name: Wait for the OCI image in server.json
-        timeout-minutes: 10
+      - name: Wait for packages listed in server.json
+        timeout-minutes: 15
         run: |
           python3 - <<'PY'
           import json
+          import os
           import time
           import urllib.error
           import urllib.request
 
           packages = json.load(open("server.json", encoding="utf-8")).get("packages", [])
           oci = [pkg for pkg in packages if pkg.get("registryType") == "oci"]
+          pypi = [pkg for pkg in packages if pkg.get("registryType") == "pypi"]
+          wait_for_pypi = os.environ.get("WAIT_FOR_PYPI", "").lower() in {"1", "true", "yes"}
           if not oci:
               raise SystemExit("server.json has no OCI package")
 
@@ -48,15 +52,26 @@ jobs:
               with urllib.request.urlopen(url, timeout=15) as resp:
                   return json.load(resp)["token"]
 
+          def wait_until(label: str, probe, deadline: float) -> None:
+              print(f"Waiting for {label}")
+              while True:
+                  if probe():
+                      print(f"Found {label}")
+                      return
+                  if time.time() >= deadline:
+                      raise SystemExit(f"Timed out waiting for {label}")
+                  time.sleep(15)
+
+          deadline = time.time() + 840
+
           for pkg in oci:
               identifier = pkg["identifier"]
               host, _, remainder = identifier.partition("/")
               if host != "ghcr.io" or ":" not in remainder:
                   raise SystemExit(f"Unexpected OCI identifier: {identifier}")
               repo, tag = remainder.rsplit(":", 1)
-              print(f"Waiting for {identifier}")
-              deadline = time.time() + 540
-              while True:
+
+              def oci_ready(repo=repo, tag=tag) -> bool:
                   token = ghcr_token(repo)
                   req = urllib.request.Request(
                       f"https://ghcr.io/v2/{repo}/manifests/{tag}",
@@ -74,15 +89,34 @@ jobs:
                   )
                   try:
                       with urllib.request.urlopen(req, timeout=15) as resp:
-                          if resp.status == 200:
-                              print(f"Found {identifier}")
-                              break
+                          return resp.status == 200
                   except urllib.error.HTTPError as exc:
                       if exc.code not in {404, 401}:
                           raise
-                  if time.time() >= deadline:
-                      raise SystemExit(f"Timed out waiting for {identifier}")
-                  time.sleep(15)
+                      return False
+
+              wait_until(identifier, oci_ready, deadline)
+
+          if wait_for_pypi:
+              if not pypi:
+                  raise SystemExit("server.json has no PyPI package")
+              for pkg in pypi:
+                  identifier = pkg["identifier"]
+                  version = pkg.get("version")
+                  if not version:
+                      raise SystemExit(f"PyPI package {identifier} is missing version")
+                  url = f"https://pypi.org/pypi/{identifier}/{version}/json"
+
+                  def pypi_ready(url=url) -> bool:
+                      try:
+                          with urllib.request.urlopen(url, timeout=15) as resp:
+                              return resp.status == 200
+                      except urllib.error.HTTPError as exc:
+                          if exc.code != 404:
+                              raise
+                          return False
+
+                  wait_until(f"{identifier}=={version} on PyPI", pypi_ready, deadline)
           PY
 
       - name: Install cosign
