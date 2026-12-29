@@ -132,7 +132,17 @@ Before changing an API, schema, topic, table, workflow, or shared library:
 4. Call find_orphan_boundaries when a change might leave a producer without a consumer, a client without a handler, or a schema without users.
 
 Prefer these tools over guessing callers from a single repository. Treat high-risk impacted_repos (contracts, schemas, topics, tables, BPMN, artifacts) as requiring a compatibility check.
+
+MCP results are compact and token-budgeted (default 4000). If truncated is true, raise token_budget or narrow the query using the hint in the response.
 ```
+
+## Token budget
+
+Every MCP tool accepts optional `token_budget` (default `4000`, or `CROSSGRAPH_MCP_TOKEN_BUDGET`). Values are clamped to 256–32000. Token counts are estimated as JSON character length divided by 4.
+
+Each response includes `token_budget`, `estimated_tokens`, and `truncated`. When `truncated` is true, `omitted` reports how many items were left out and `hint` says to raise `token_budget`, lower depth, or narrow `repo` / `kind` / start-target filters. Full `counts` and `summary` fields are kept so agents still see the overall picture.
+
+`list_repos`, `search_symbols`, and `list_boundaries` return `{items, total, ...}` rather than a bare array. See [CHANGELOG.md](../CHANGELOG.md) for the other shape changes.
 
 ### Example tool calls and responses
 
@@ -144,12 +154,13 @@ Prefer these tools over guessing callers from a single repository. Treat high-ri
   "arguments": {
     "repo": "order-service",
     "changed_files": ["src/main/java/com/example/orders/OrderEvents.java"],
-    "max_depth": 3
+    "max_depth": 3,
+    "token_budget": 4000
   }
 }
 ```
 
-The result includes `changed_files`, `touched_nodes`, `touched_boundaries`, `impacted_repos` (each with `files`, `boundaries`, `edge_types`, hop `distance`, and `risk`), `recommended_checks`, and a one-paragraph `summary`. `risk` is `high` for contracts, schemas, topics, tables, BPMN, and artifacts; `medium` for HTTP, gRPC, cache, storage, Kubernetes, and infra; `low` for internal-only changes.
+The result includes `changed_files`, `touched_nodes`, `touched_boundaries`, `impacted_repos` (each with `files`, `boundaries`, `edge_types`, hop `distance`, and `risk`), `recommended_checks`, a one-paragraph `summary`, and budget fields. `impacted_repos` lists the origin repo first, then downstream repos by risk and hop distance. `risk` is `high` for contracts, schemas, topics, tables, BPMN, and artifacts; `medium` for HTTP, gRPC, cache, storage, Kubernetes, and infra; `low` for internal-only changes.
 
 `trace_cross_repo`:
 
@@ -160,7 +171,7 @@ The result includes `changed_files`, `touched_nodes`, `touched_boundaries`, `imp
 }
 ```
 
-Returns `start`, `repos`, `nodes`, `edges`, and `hops`.
+Returns compact `start`, `repos`, `nodes`, `edges`, and `hops`. Hop `src` / `dst` values are node ids that refer to `nodes`.
 
 `blast_radius`:
 
@@ -171,7 +182,7 @@ Returns `start`, `repos`, `nodes`, `edges`, and `hops`.
 }
 ```
 
-Returns `start`, `depth`, `affected_repos`, `nodes`, `edges`, `by_repo`, and `by_kind`.
+Returns compact `start`, `depth`, `affected_repos`, `nodes`, and `edges`. Nodes are listed once; group them by `repo` or `kind` if needed.
 
 `explain_flow`:
 
@@ -186,7 +197,7 @@ Returns `start`, `depth`, `affected_repos`, `nodes`, `edges`, `by_repo`, and `by
 }
 ```
 
-Returns `hops`, `repos_involved`, a `flowchart LR` `mermaid` diagram, and a plain-text `narrative`. Pass `target` to switch to shortest-path mode.
+Returns compact `hops`, `repos_involved`, a short `summary`, and a `flowchart LR` `mermaid` diagram. Pass `target` to switch to shortest-path mode. Raise `token_budget` to 8000 or more to also receive the step-by-step `narrative`.
 
 `find_orphan_boundaries`:
 
@@ -199,7 +210,7 @@ Returns `hops`, `repos_involved`, a `flowchart LR` `mermaid` diagram, and a plai
 }
 ```
 
-Returns `counts`, `total`, `summary`, and the buckets `unconsumed_producers`, `missing_producers`, `uncalled_endpoints`, `unresolved_clients`, `unused_tables_or_datastores`, `unimplemented_workflow_tasks`, and `unused_schemas`.
+Returns `counts`, `total`, `summary`, and the buckets `unconsumed_producers`, `missing_producers`, `uncalled_endpoints`, `unresolved_clients`, `unused_tables_or_datastores`, `unimplemented_workflow_tasks`, and `unused_schemas`. Each item includes `name`, `kind`, `repo`, `file`, `line`, and `reason`.
 
 Other tools: `list_repos`, `search_symbols`, `get_symbol_context`, `list_boundaries`.
 

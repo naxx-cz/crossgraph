@@ -47,6 +47,7 @@ Built-in ignored directory names: `.git`, `.hg`, `.svn`, `.idea`, `.vscode`, `.v
 | `CROSSGRAPH_DATABASE_URL` | same | Alias for `CROSSGRAPH_DB_URL`. Used when `CROSSGRAPH_DB_URL` is unset. |
 | `CROSSGRAPH_WEBHOOK_SECRET` | Streamable HTTP | When set, protects `/reindex`, `/import-scip`, and `/webhooks/git`. |
 | `CROSSGRAPH_READONLY` | MCP fallback `get_queries()` only | `1` / `true` / `yes` opens the fallback store read-only. `crossgraph serve --readonly` is the supported way to start a read-only server. |
+| `CROSSGRAPH_MCP_TOKEN_BUDGET` | MCP tools | Default estimated token budget for compact MCP responses. Default `4000`. Each tool also accepts `token_budget`. |
 | `CROSSGRAPH_TEST_DATABASE_URL` | pytest only | Enables `tests/test_incremental_postgres.py`. |
 
 Resolution order for the database URL:

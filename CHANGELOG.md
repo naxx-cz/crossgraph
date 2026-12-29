@@ -1,0 +1,20 @@
+# Changelog
+
+## Unreleased
+
+### Changed
+
+- MCP tool responses are compact and token-budgeted. The default budget is 4000 estimated tokens (`CROSSGRAPH_MCP_TOKEN_BUDGET` overrides the default). Every tool accepts optional `token_budget` (clamped to 256–32000).
+- MCP payloads drop null/empty fields, repeated node copies, and verbose nesting. Highest-impact items are returned first.
+- When a response is truncated, it includes `truncated: true`, `omitted` counts, and a `hint` explaining how to get more (`token_budget`, depth, or a narrower filter).
+- CLI commands still print the full query JSON. Only MCP tool results use the compact budgeted shape.
+
+#### MCP response shape changes
+
+- `list_repos`, `search_symbols`, and `list_boundaries` now return an object `{items, total, truncated, token_budget, estimated_tokens}` instead of a bare array.
+- `blast_radius` no longer repeats full nodes under `by_repo` and `by_kind`. Use `nodes` plus `affected_repos`.
+- `trace_cross_repo` hops now reference node ids (`src` / `dst`) instead of embedding full node objects. Local `CONTAINS` / `DEFINES` edges are omitted.
+- `get_symbol_context` neighbors are compact `{id, kind, name, repo}` records.
+- `find_orphan_boundaries` items keep `file` / `line` / `reason` and drop the duplicated `locations` array. Extra sites, when present, appear in `also_at`. Full `counts` are preserved even if item lists are truncated.
+- `explain_flow` returns compact hops, a short `summary`, and a compact Mermaid diagram. The step-by-step `narrative` is included when `token_budget` is at least 8000.
+- `impact_of_diff` omits unchanged null hunk metadata, drops file nodes already listed in `changed_files`, and ranks `impacted_repos` with the origin repo first, then by risk and hop distance.

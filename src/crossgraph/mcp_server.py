@@ -16,6 +16,17 @@ from starlette.responses import JSONResponse
 
 from crossgraph.config import CrossGraphConfig, load_config
 from crossgraph.query import QueryService
+from crossgraph.query.compact import (
+    format_blast_radius,
+    format_flow,
+    format_impact,
+    format_list_boundaries,
+    format_list_repos,
+    format_orphans,
+    format_search_symbols,
+    format_symbol_context,
+    format_trace,
+)
 from crossgraph.scanner import reindex_workspace
 from crossgraph.store import GraphStore, open_store
 
@@ -29,7 +40,9 @@ mcp = FastMCP(
         "BPMN / DMN workflows, published library artifacts, SOAP / WSDL operations, "
         "Avro / JSON Schema / XSD contracts, Redis keys, MongoDB collections, "
         "Elasticsearch indices, S3 buckets, and optional SCIP compiler symbols. "
-        "For agent workflows, prefer impact_of_diff, find_orphan_boundaries, and explain_flow."
+        "For agent workflows, prefer impact_of_diff, find_orphan_boundaries, and explain_flow. "
+        "Tool results are compact and token-budgeted (default 4000). Pass token_budget to raise "
+        "or lower the limit. When truncated is true, omitted counts and hint say how to get more."
     ),
 )
 
@@ -338,9 +351,9 @@ async def git_webhook(request: Request) -> JSONResponse:
 
 
 @mcp.tool
-def list_repos() -> list[dict[str, Any]]:
+def list_repos(token_budget: int | None = None) -> dict[str, Any]:
     """List indexed repositories with file and symbol counts."""
-    return get_queries().list_repos()
+    return format_list_repos(get_queries().list_repos(), token_budget=token_budget)
 
 
 @mcp.tool
@@ -349,33 +362,43 @@ def search_symbols(
     kind: str | None = None,
     repo: str | None = None,
     limit: int = 25,
-) -> list[dict[str, Any]]:
+    token_budget: int | None = None,
+) -> dict[str, Any]:
     """Search symbols and related graph nodes by name, path, or identifier."""
-    return get_queries().search_symbols(query, kind=kind, repo=repo, limit=limit)
+    return format_search_symbols(
+        get_queries().search_symbols(query, kind=kind, repo=repo, limit=limit),
+        token_budget=token_budget,
+    )
 
 
 @mcp.tool
-def get_symbol_context(name_or_id: str) -> dict[str, Any]:
+def get_symbol_context(name_or_id: str, token_budget: int | None = None) -> dict[str, Any]:
     """Return a symbol or node with its file, neighbors, and incident edges."""
-    return get_queries().get_symbol_context(name_or_id)
+    return format_symbol_context(get_queries().get_symbol_context(name_or_id), token_budget=token_budget)
 
 
 @mcp.tool
-def list_boundaries(kind: str | None = None) -> list[dict[str, Any]]:
+def list_boundaries(kind: str | None = None, token_budget: int | None = None) -> dict[str, Any]:
     """List HTTP, OpenAPI, SQL, Kafka, RabbitMQ, NATS, SQS, SNS, gRPC, GraphQL, Kubernetes, infra, BPMN, DMN, artifact, SOAP, schema, Redis, MongoDB, Elasticsearch, S3, and SCIP boundary nodes and their edges."""
-    return get_queries().list_boundaries(kind=kind)
+    return format_list_boundaries(get_queries().list_boundaries(kind=kind), token_budget=token_budget)
 
 
 @mcp.tool
-def trace_cross_repo(name_or_id: str, depth: int = 6) -> dict[str, Any]:
+def trace_cross_repo(
+    name_or_id: str, depth: int = 6, token_budget: int | None = None
+) -> dict[str, Any]:
     """Trace deterministic cross-repo hops from a symbol, endpoint, table, topic, subject, queue, gRPC method, GraphQL operation, BPMN process, DMN decision, infra service, artifact, SOAP operation, schema type, Redis key, MongoDB collection, Elasticsearch index, S3 bucket, or SCIP symbol."""
-    return get_queries().trace_cross_repo(name_or_id, depth=depth)
+    return format_trace(get_queries().trace_cross_repo(name_or_id, depth=depth), token_budget=token_budget)
 
 
 @mcp.tool
-def blast_radius(name_or_id: str, depth: int = 5) -> dict[str, Any]:
+def blast_radius(
+    name_or_id: str, depth: int = 5, token_budget: int | None = None
+) -> dict[str, Any]:
     """Compute the cross-repo blast radius of a symbol, endpoint, table, topic, subject, queue, gRPC method, GraphQL operation, BPMN process, DMN decision, infra service, artifact, SOAP operation, schema type, Redis key, MongoDB collection, Elasticsearch index, S3 bucket, or SCIP symbol."""
-    return get_queries().blast_radius(name_or_id, depth=depth)
+    return format_blast_radius(
+        get_queries().blast_radius(name_or_id, depth=depth), token_budget=token_budget
+    )
 
 
 @mcp.tool
@@ -385,14 +408,18 @@ def impact_of_diff(
     changed_files: list[str] | None = None,
     git_ref: str | None = None,
     max_depth: int = 3,
+    token_budget: int | None = None,
 ) -> dict[str, Any]:
     """Compute the cross-repo blast radius of a git diff, changed file list, or git ref."""
-    return get_queries().impact_of_diff(
-        repo,
-        diff=diff,
-        changed_files=changed_files,
-        git_ref=git_ref,
-        max_depth=max_depth,
+    return format_impact(
+        get_queries().impact_of_diff(
+            repo,
+            diff=diff,
+            changed_files=changed_files,
+            git_ref=git_ref,
+            max_depth=max_depth,
+        ),
+        token_budget=token_budget,
     )
 
 
@@ -400,9 +427,13 @@ def impact_of_diff(
 def find_orphan_boundaries(
     repo: str | None = None,
     kinds: list[str] | None = None,
+    token_budget: int | None = None,
 ) -> dict[str, Any]:
     """Find dangling topics, unresolved clients, unused datastores, unimplemented workflow tasks, and unused schemas."""
-    return get_queries().find_orphan_boundaries(repo=repo, kinds=kinds)
+    return format_orphans(
+        get_queries().find_orphan_boundaries(repo=repo, kinds=kinds),
+        token_budget=token_budget,
+    )
 
 
 @mcp.tool
@@ -411,13 +442,17 @@ def explain_flow(
     target: str | None = None,
     direction: str = "downstream",
     max_depth: int = 5,
+    token_budget: int | None = None,
 ) -> dict[str, Any]:
     """Trace an end-to-end cross-repo flow and return hops, a Mermaid diagram, and a narrative."""
-    return get_queries().explain_flow(
-        start,
-        target=target,
-        direction=direction,
-        max_depth=max_depth,
+    return format_flow(
+        get_queries().explain_flow(
+            start,
+            target=target,
+            direction=direction,
+            max_depth=max_depth,
+        ),
+        token_budget=token_budget,
     )
 
 
