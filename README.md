@@ -18,7 +18,7 @@ uvx crossgraph search OrderController
 uvx crossgraph serve --transport stdio
 ```
 
-Pin a release with `uvx crossgraph==0.1.1 serve --transport stdio`. MCP client configs that launch `uvx` are in [docs/mcp-clients.md](docs/mcp-clients.md). The first PyPI upload happens when a GitHub release is published and Trusted Publishing is configured.
+Pin a release with `uvx crossgraph==0.2.0 serve --transport stdio`. MCP client configs that launch `uvx` are in [docs/mcp-clients.md](docs/mcp-clients.md). The first PyPI upload happens when a GitHub release is published and Trusted Publishing is configured.
 
 ### Local uv in 60 seconds
 
@@ -163,7 +163,7 @@ CLI default port remains `8000`. Docker, Compose, and `deploy/kubernetes/` use `
 ## Kubernetes
 
 ```bash
-docker build -t crossgraph:0.1.1 .
+docker build -t crossgraph:0.2.0 .
 kubectl apply -k deploy/kubernetes
 ```
 
