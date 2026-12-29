@@ -2,8 +2,15 @@
 
 ## Unreleased
 
+### Added
+
+- Packaging metadata, console entry point, and `python -m crossgraph` support for installing from PyPI and running with `uvx crossgraph`.
+- GitHub Actions workflow `.github/workflows/publish-pypi.yml` publishes the wheel and sdist to PyPI with Trusted Publishing (GitHub OIDC) when a GitHub release is published.
+- `server.json` lists the PyPI package (`crossgraph`, runtime `uvx`) alongside the GHCR OCI image.
+
 ### Changed
 
+- Kubernetes samples now live only in `deploy/kubernetes/`. The legacy `deploy/k8s/` tree (port 8000) was removed so docs and manifests share one source of truth on port 8080.
 - MCP tool responses are compact and token-budgeted. The default budget is 4000 estimated tokens (`CROSSGRAPH_MCP_TOKEN_BUDGET` overrides the default). Every tool accepts optional `token_budget` (clamped to 256–32000).
 - MCP payloads drop null/empty fields, repeated node copies, and verbose nesting. Highest-impact items are returned first.
 - When a response is truncated, it includes `truncated: true`, `omitted` counts, and a `hint` explaining how to get more (`token_budget`, depth, or a narrower filter).

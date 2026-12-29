@@ -1,0 +1,103 @@
+name: Publish to PyPI
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build distributions
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.release.tag_name }}
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check version fields match the release tag
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import tomllib
+          from pathlib import Path
+
+          tag = os.environ["RELEASE_TAG"]
+          version = tag[1:] if tag.startswith("v") else tag
+          pyproject = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))
+          project_version = pyproject["project"]["version"]
+          init_text = Path("src/crossgraph/__init__.py").read_text(encoding="utf-8")
+          match = re.search(r'^__version__ = "([^"]+)"$', init_text, re.M)
+          if not match:
+              raise SystemExit("src/crossgraph/__init__.py is missing __version__")
+          server = json.loads(Path("server.json").read_text(encoding="utf-8"))
+          pypi = [pkg for pkg in server.get("packages", []) if pkg.get("registryType") == "pypi"]
+          oci = [pkg for pkg in server.get("packages", []) if pkg.get("registryType") == "oci"]
+          errors = []
+          if project_version != version:
+              errors.append(f"pyproject.toml version {project_version!r} != tag {version!r}")
+          if match.group(1) != version:
+              errors.append(f"__version__ {match.group(1)!r} != tag {version!r}")
+          if server.get("version") != version:
+              errors.append(f"server.json version {server.get('version')!r} != tag {version!r}")
+          if not pypi:
+              errors.append("server.json has no PyPI package")
+          for pkg in pypi:
+              if pkg.get("identifier") != pyproject["project"]["name"]:
+                  errors.append(
+                      f"server.json PyPI identifier {pkg.get('identifier')!r} != project name"
+                  )
+              if pkg.get("version") != version:
+                  errors.append(f"server.json PyPI version {pkg.get('version')!r} != tag {version!r}")
+          for pkg in oci:
+              identifier = pkg.get("identifier", "")
+              if not identifier.endswith(f":{version}"):
+                  errors.append(f"OCI identifier {identifier!r} does not end with :{version}")
+          readme = Path("README.md").read_text(encoding="utf-8")
+          marker = f"mcp-name: {server['name']}"
+          if marker not in readme:
+              errors.append(f"README.md is missing {marker!r} for MCP Registry ownership checks")
+          if errors:
+              raise SystemExit("\n".join(errors))
+          print(f"Version fields match {version}")
+          PY
+
+      - name: Build wheel and sdist
+        run: uv build
+
+      - name: Store distribution packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: python-package-distributions
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    name: Upload release to PyPI
+    needs: [build]
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/crossgraph
+    permissions:
+      id-token: write
+    steps:
+      - name: Download distribution packages
+        uses: actions/download-artifact@v4
+        with:
+          name: python-package-distributions
+          path: dist/
+
+      - name: Publish package distributions to PyPI
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3

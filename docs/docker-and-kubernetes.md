@@ -7,7 +7,7 @@ CrossGraph does not clone or pull repositories. Mount or populate checkouts your
 ## Build the image
 
 ```bash
-docker build -t crossgraph:0.1.0 .
+docker build -t crossgraph:0.1.1 .
 ```
 
 The multi-stage `Dockerfile` uses `python:3.12-slim` and `uv sync --frozen --no-dev`, runs as user `crossgraph` (UID 10001), sets `PYTHONUNBUFFERED=1`, exposes 8080, and health-checks `GET /health`.
@@ -28,7 +28,7 @@ docker run --rm -p 8080:8080 \
   -v "$PWD/repos:/workspace/repos" \
   -v "$PWD/scip:/workspace/scip:ro" \
   -v crossgraph-data:/data \
-  crossgraph:0.1.0
+  crossgraph:0.1.1
 ```
 
 The default command is:
@@ -51,17 +51,17 @@ docker run --rm \
   -v "$PWD/crossgraph.yaml:/workspace/crossgraph.yaml:ro" \
   -v "$PWD/repos:/workspace/repos" \
   -v crossgraph-data:/data \
-  crossgraph:0.1.0 scan --workspace /workspace --config /workspace/crossgraph.yaml
+  crossgraph:0.1.1 scan --workspace /workspace --config /workspace/crossgraph.yaml
 
 docker run --rm \
   -v "$PWD:/workspace" \
   -v crossgraph-data:/data \
-  crossgraph:0.1.0 crossgraph import-scip /workspace/scip --workspace /workspace
+  crossgraph:0.1.1 crossgraph import-scip /workspace/scip --workspace /workspace
 
 docker run --rm \
   -v "$PWD:/workspace" \
   -v crossgraph-data:/data \
-  crossgraph:0.1.0 orphans --workspace /workspace --config /workspace/crossgraph.yaml
+  crossgraph:0.1.1 orphans --workspace /workspace --config /workspace/crossgraph.yaml
 ```
 
 The image default `CROSSGRAPH_DB_URL` is `sqlite:////data/graph.db`.
@@ -122,7 +122,7 @@ Stop the stack with `docker compose down`. Add `-v` only when you intend to dele
 Apply:
 
 ```bash
-docker build -t crossgraph:0.1.0 .
+docker build -t crossgraph:0.1.1 .
 # load or push the image the cluster can pull, then:
 cp deploy/kubernetes/secret.example.yaml deploy/kubernetes/secret.yaml
 # edit placeholders
@@ -147,7 +147,7 @@ kubectl -n crossgraph exec deploy/crossgraph -- \
   crossgraph scan --workspace /workspace --config /workspace/crossgraph.yaml
 ```
 
-Details and customization live in `deploy/kubernetes/README.md`. Older sample manifests remain in `deploy/k8s/` and still listen on port 8000.
+Details and customization live in `deploy/kubernetes/README.md`. The manifests listen on port 8080.
 
 The Deployment runs as UID 10001, drops capabilities, and probes `/ready` and `/health`. Use one replica with SQLite. Switch to PostgreSQL before scaling writers.
 
@@ -205,6 +205,6 @@ The webhook updates the graph from files already on disk. Pair it with a sidecar
 | Webhook returns `ignored` | Payload repository name does not match `crossgraph.yaml`. |
 | Compose app exits immediately | `./crossgraph.yaml` is missing; Compose bind-mounts that file. |
 | Permission errors on `/data` or `/repos` | Volumes must be writable by UID 10001 (`fsGroup: 10001` in the sample Deployment). |
-| MCP client cannot connect | Use Streamable HTTP at `/mcp`, not `/`. Confirm the Service port (8080 in `deploy/kubernetes`, 8000 in `deploy/k8s`). |
+| MCP client cannot connect | Use Streamable HTTP at `/mcp`, not `/`. Confirm the Service port (8080 in `deploy/kubernetes`). |
 
 Logs: `docker compose logs -f crossgraph` or `kubectl -n crossgraph logs deploy/crossgraph`.

@@ -21,6 +21,66 @@ jobs:
       - name: Pytest
         run: uv run pytest
 
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - name: Check version fields
+        run: |
+          python3 - <<'PY'
+          import json
+          import re
+          import tomllib
+          from pathlib import Path
+
+          pyproject = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))
+          version = pyproject["project"]["version"]
+          name = pyproject["project"]["name"]
+          init_text = Path("src/crossgraph/__init__.py").read_text(encoding="utf-8")
+          match = re.search(r'^__version__ = "([^"]+)"$', init_text, re.M)
+          server = json.loads(Path("server.json").read_text(encoding="utf-8"))
+          errors = []
+          if not match or match.group(1) != version:
+              errors.append("__version__ does not match pyproject.toml")
+          if server.get("version") != version:
+              errors.append("server.json version does not match pyproject.toml")
+          pypi = [pkg for pkg in server.get("packages", []) if pkg.get("registryType") == "pypi"]
+          oci = [pkg for pkg in server.get("packages", []) if pkg.get("registryType") == "oci"]
+          if not pypi:
+              errors.append("server.json is missing the PyPI package")
+          if not oci:
+              errors.append("server.json is missing the OCI package")
+          for pkg in pypi:
+              if pkg.get("identifier") != name or pkg.get("version") != version:
+                  errors.append("server.json PyPI package does not match project name/version")
+          for pkg in oci:
+              if not str(pkg.get("identifier", "")).endswith(f":{version}"):
+                  errors.append("server.json OCI identifier does not match project version")
+          readme = Path("README.md").read_text(encoding="utf-8")
+          if f"mcp-name: {server['name']}" not in readme:
+              errors.append("README.md is missing the MCP Registry mcp-name marker")
+          if errors:
+              raise SystemExit("\n".join(errors))
+          print(f"{name} {version} metadata is consistent")
+          PY
+      - name: Build wheel and sdist
+        run: uv build
+      - name: Install wheel into a clean virtualenv
+        run: |
+          uv venv /tmp/crossgraph-wheel
+          uv pip install --python /tmp/crossgraph-wheel/bin/python dist/*.whl
+          /tmp/crossgraph-wheel/bin/crossgraph --help
+          /tmp/crossgraph-wheel/bin/python -m crossgraph --help
+          /tmp/crossgraph-wheel/bin/python -c "import crossgraph; assert crossgraph.__version__"
+      - name: Run the built wheel with uvx
+        run: |
+          wheel="$(echo dist/*.whl)"
+          uvx --from "$wheel" crossgraph --help
+          uvx --from "$wheel" crossgraph serve --help
+
   docker:
     runs-on: ubuntu-latest
     permissions:

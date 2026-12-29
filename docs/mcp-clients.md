@@ -21,6 +21,19 @@ Create `.cursor/mcp.json` in the workspace Cursor has opened (the directory that
 {
   "mcpServers": {
     "crossgraph": {
+      "command": "uvx",
+      "args": ["crossgraph", "serve", "--transport", "stdio", "--workspace", "/absolute/path/to/workspace"]
+    }
+  }
+}
+```
+
+From a git checkout:
+
+```json
+{
+  "mcpServers": {
+    "crossgraph": {
       "command": "uv",
       "args": ["run", "crossgraph", "serve", "--transport", "stdio"],
       "cwd": "/absolute/path/to/workspace"
@@ -70,9 +83,8 @@ Claude Desktop `claude_desktop_config.json` (stdio):
 {
   "mcpServers": {
     "crossgraph": {
-      "command": "uv",
-      "args": ["run", "crossgraph", "serve", "--transport", "stdio"],
-      "cwd": "/absolute/path/to/workspace"
+      "command": "uvx",
+      "args": ["crossgraph", "serve", "--transport", "stdio", "--workspace", "/absolute/path/to/workspace"]
     }
   }
 }
@@ -94,7 +106,7 @@ Claude Desktop / Claude Code Streamable HTTP:
 Claude Code CLI:
 
 ```bash
-claude mcp add crossgraph -- uv run crossgraph serve --transport stdio
+claude mcp add crossgraph -- uvx crossgraph serve --transport stdio --workspace /absolute/path/to/workspace
 claude mcp add --transport http crossgraph http://localhost:8080/mcp
 ```
 
