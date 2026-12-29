@@ -231,9 +231,24 @@ class Edge:
     dst: str
     kind: EdgeKind
     extra: dict[str, Any] = field(default_factory=dict)
+    confidence: float | None = None
+    rule: str | None = None
+    evidence: list[dict[str, Any]] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
-        return {"src": self.src, "dst": self.dst, "kind": str(self.kind), "extra": self.extra}
+        payload: dict[str, Any] = {
+            "src": self.src,
+            "dst": self.dst,
+            "kind": str(self.kind),
+            "extra": self.extra,
+        }
+        if self.confidence is not None:
+            payload["confidence"] = self.confidence
+        if self.rule:
+            payload["rule"] = self.rule
+        if self.evidence:
+            payload["evidence"] = self.evidence
+        return payload
 
     @property
     def key(self) -> tuple[str, str, str, str]:

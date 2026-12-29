@@ -65,15 +65,40 @@ def join_http_paths(prefix: str | None, path: str | None) -> str:
     return extract_path(left.rstrip("/") + "/" + right.lstrip("/"))
 
 
-def paths_match(client_path: str, endpoint_path: str) -> bool:
+def path_match_kind(client_path: str, endpoint_path: str) -> str | None:
+    """Return the HTTP path matching rule, or None when the paths do not match."""
     left = normalize_path(client_path)
     right = normalize_path(endpoint_path)
     if left == right:
-        return True
+        return "exact"
+    if _segments_match(left, right):
+        return "param"
     # Allow a gateway/service prefix on either side when the suffix is specific.
     if left.endswith(right) and right.count("/") >= 2:
-        return True
-    return bool(right.endswith(left) and left.count("/") >= 2)
+        return "suffix"
+    if right.endswith(left) and left.count("/") >= 2:
+        return "suffix"
+    return None
+
+
+def paths_match(client_path: str, endpoint_path: str) -> bool:
+    return path_match_kind(client_path, endpoint_path) is not None
+
+
+def _segments_match(left: str, right: str) -> bool:
+    left_parts = [part for part in left.split("/") if part]
+    right_parts = [part for part in right.split("/") if part]
+    if not left_parts or len(left_parts) != len(right_parts):
+        return False
+    matched_param = False
+    for left_part, right_part in zip(left_parts, right_parts, strict=True):
+        if left_part == right_part:
+            continue
+        if left_part == "{}" or right_part == "{}":
+            matched_param = True
+            continue
+        return False
+    return matched_param
 
 
 def methods_match(client_method: str | None, endpoint_method: str | None) -> bool:

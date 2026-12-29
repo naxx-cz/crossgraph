@@ -20,12 +20,14 @@ from sqlalchemy import (
     create_engine,
     delete,
     event,
+    inspect,
     select,
     text,
 )
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import SQLAlchemyError
 
+from crossgraph.evidence import SCHEMA_VERSION, annotate_edge
 from crossgraph.models import SHARED_BOUNDARY_KINDS, Edge, EdgeKind, Graph, Node, NodeKind
 
 metadata = MetaData()
@@ -58,6 +60,9 @@ edges_table = Table(
     Column("dst", String(512), nullable=False),
     Column("kind", String(64), nullable=False),
     Column("extra", JSON, nullable=False, default=dict),
+    Column("confidence", Float),
+    Column("rule", String(128)),
+    Column("evidence", JSON, nullable=False, default=list),
     Index("ix_edges_src", "src"),
     Index("ix_edges_dst", "dst"),
     Index("ix_edges_kind", "kind"),
@@ -111,10 +116,14 @@ class GraphStore:
         self.engine: Engine = create_engine(db_url, future=True, connect_args=connect_args)
         if db_url.startswith("sqlite:") and not readonly:
             self._configure_sqlite()
+        self._legacy_edge_schema = False
         if not readonly:
             self._ensure_parent_dir()
             metadata.create_all(self.engine)
+            self._migrate_schema()
             self._ensure_search_index()
+        else:
+            self._legacy_edge_schema = not self._edges_have_evidence_columns()
 
     def _ensure_parent_dir(self) -> None:
         if not self.db_url.startswith("sqlite:///"):
@@ -133,6 +142,38 @@ class GraphStore:
             cursor.execute("PRAGMA foreign_keys=ON")
             cursor.execute("PRAGMA synchronous=NORMAL")
             cursor.close()
+
+    def _edges_have_evidence_columns(self) -> bool:
+        try:
+            columns = {column["name"] for column in inspect(self.engine).get_columns("edges")}
+        except SQLAlchemyError:
+            return True
+        return {"confidence", "rule", "evidence"} <= columns
+
+    def _migrate_schema(self) -> None:
+        """Add edge confidence/evidence columns to databases created before schema v2."""
+        try:
+            columns = {column["name"] for column in inspect(self.engine).get_columns("edges")}
+        except SQLAlchemyError:
+            return
+        statements: list[str] = []
+        if "confidence" not in columns:
+            statements.append("ALTER TABLE edges ADD COLUMN confidence FLOAT")
+        if "rule" not in columns:
+            statements.append("ALTER TABLE edges ADD COLUMN rule VARCHAR(128)")
+        if "evidence" not in columns:
+            statements.append("ALTER TABLE edges ADD COLUMN evidence JSON")
+        if statements:
+            with self.engine.begin() as conn:
+                for statement in statements:
+                    conn.execute(text(statement))
+                conn.execute(text("UPDATE edges SET evidence = '[]' WHERE evidence IS NULL"))
+        with self.engine.begin() as conn:
+            conn.execute(delete(meta_table).where(meta_table.c.key == "schema_version"))
+            conn.execute(
+                meta_table.insert(),
+                {"key": "schema_version", "value": json.dumps(SCHEMA_VERSION)},
+            )
 
     def _ensure_search_index(self) -> None:
         if not self.db_url.startswith("sqlite:"):
@@ -155,6 +196,9 @@ class GraphStore:
     def replace_graph(self, graph: Graph, *, meta: dict[str, Any] | None = None) -> None:
         if self.readonly:
             raise RuntimeError("Cannot write to a read-only CrossGraph store")
+        from crossgraph.evidence import annotate_graph
+
+        annotate_graph(graph)
         with self.engine.begin() as conn:
             conn.execute(delete(edges_table))
             conn.execute(delete(nodes_table))
@@ -177,6 +221,7 @@ class GraphStore:
             payload = meta or {}
             payload.setdefault("node_count", len(graph.nodes))
             payload.setdefault("edge_count", len(graph.edges))
+            payload.setdefault("schema_version", SCHEMA_VERSION)
             conn.execute(
                 meta_table.insert(),
                 [{"key": key, "value": json.dumps(value)} for key, value in payload.items()],
@@ -190,6 +235,9 @@ class GraphStore:
             raise RuntimeError("Cannot write to a read-only CrossGraph store")
         if not graph.nodes and not graph.edges:
             return
+        from crossgraph.evidence import annotate_graph
+
+        annotate_graph(graph)
         with self.engine.begin() as conn:
             persisted_nodes: list[Node] = []
             for node in graph.nodes.values():
@@ -513,6 +561,8 @@ class GraphStore:
         dst: str | None = None,
         kind: str | None = None,
     ) -> list[Edge]:
+        if self._legacy_edge_schema:
+            return self._list_edges_legacy(src=src, dst=dst, kind=kind)
         stmt = select(edges_table)
         if src:
             stmt = stmt.where(edges_table.c.src == src)
@@ -522,7 +572,35 @@ class GraphStore:
             stmt = stmt.where(edges_table.c.kind == kind)
         with self.engine.connect() as conn:
             rows = conn.execute(stmt).mappings().all()
-        return [_row_to_edge(row) for row in rows]
+        edges = [_row_to_edge(row) for row in rows]
+        return [self._hydrate_edge(edge) for edge in edges]
+
+    def _list_edges_legacy(
+        self,
+        *,
+        src: str | None,
+        dst: str | None,
+        kind: str | None,
+    ) -> list[Edge]:
+        sql = "SELECT src, dst, kind, extra FROM edges WHERE 1=1"
+        params: dict[str, Any] = {}
+        if src:
+            sql += " AND src = :src"
+            params["src"] = src
+        if dst:
+            sql += " AND dst = :dst"
+            params["dst"] = dst
+        if kind:
+            sql += " AND kind = :kind"
+            params["kind"] = kind
+        with self.engine.connect() as conn:
+            rows = conn.execute(text(sql), params).mappings().all()
+        return [self._hydrate_edge(_row_to_edge(row)) for row in rows]
+
+    def _hydrate_edge(self, edge: Edge) -> Edge:
+        src = self.get_node(edge.src)
+        dst = self.get_node(edge.dst)
+        return annotate_edge(edge, src, dst)
 
     def neighbors(self, node_id: str) -> tuple[list[Edge], list[Edge]]:
         outgoing = self.list_edges(src=node_id)
@@ -675,7 +753,20 @@ def _node_row(node: Node) -> dict[str, Any]:
 
 
 def _edge_row(edge: Edge) -> dict[str, Any]:
-    return {"src": edge.src, "dst": edge.dst, "kind": str(edge.kind), "extra": edge.extra or {}}
+    extra = dict(edge.extra or {})
+    if edge.rule:
+        extra.setdefault("rule", edge.rule)
+    if edge.confidence is not None:
+        extra.setdefault("confidence", edge.confidence)
+    return {
+        "src": edge.src,
+        "dst": edge.dst,
+        "kind": str(edge.kind),
+        "extra": extra,
+        "confidence": edge.confidence,
+        "rule": edge.rule,
+        "evidence": edge.evidence or [],
+    }
 
 
 def _row_to_node(row: Any) -> Node:
@@ -701,7 +792,29 @@ def _row_to_edge(row: Any) -> Edge:
     extra = row["extra"] or {}
     if isinstance(extra, str):
         extra = json.loads(extra)
-    return Edge(src=row["src"], dst=row["dst"], kind=EdgeKind(row["kind"]), extra=extra)
+    evidence = row["evidence"] if "evidence" in row else extra.get("evidence")
+    if isinstance(evidence, str):
+        try:
+            evidence = json.loads(evidence)
+        except json.JSONDecodeError:
+            evidence = []
+    if not isinstance(evidence, list):
+        evidence = []
+    confidence = row["confidence"] if "confidence" in row else extra.get("confidence")
+    try:
+        confidence_value = float(confidence) if confidence is not None else None
+    except (TypeError, ValueError):
+        confidence_value = None
+    rule = row["rule"] if "rule" in row else extra.get("rule")
+    return Edge(
+        src=row["src"],
+        dst=row["dst"],
+        kind=EdgeKind(row["kind"]),
+        extra=extra,
+        confidence=confidence_value,
+        rule=str(rule) if rule else None,
+        evidence=evidence,
+    )
 
 
 def _fts_query(query: str) -> str:

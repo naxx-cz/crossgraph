@@ -47,6 +47,9 @@ def test_path_normalization() -> None:
     assert normalize_path("/api/orders/:id") == "/api/orders/{}"
     assert normalize_path("/api/orders/${id}") == "/api/orders/{}"
     assert paths_match("/api/orders/${id}", "/api/orders/{id}")
+    assert paths_match("/api/inventory/sku-1", "/api/inventory/{}")
+    assert not paths_match("/api/inventory/sku-1", "/api/inventory")
+    assert not paths_match("/api/orders", "/api/orders/{}")
 
 
 def test_spring_endpoints_and_feign_client() -> None:
@@ -56,6 +59,8 @@ def test_spring_endpoints_and_feign_client() -> None:
     assert ("GET", "/api/orders") in endpoints
     assert ("POST", "/api/orders") in endpoints
     assert ("GET", "/api/orders/{}") in endpoints
+    assert ("ANY", "/api/orders/api/orders") not in endpoints
+    assert ("ANY", "/api/orders") not in endpoints
     clients = _clients(
         FIXTURES / "multi-repo/order-service/src/main/java/com/example/orders/InventoryClient.java"
     )

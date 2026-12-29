@@ -107,12 +107,18 @@ def _extract_spring(ctx: FileContext, result: Extraction) -> None:
         class_prefix = class_match.group(1)
     is_controller = "@RestController" in source or "@Controller" in source
     is_feign = bool(FEIGN_CLIENT.search(source))
+    class_mapping_start = class_match.start() if class_match else None
     for match in SPRING_MAPPING.finditer(source):
         annotation = match.group("ann")
         args = match.group("args") or ""
         path_match = SPRING_PATH_ARG.search(args)
         path = path_match.group(1) if path_match else ""
         method = SPRING_METHOD_MAP[annotation]
+        if annotation == "RequestMapping" and (
+            match.start() == class_mapping_start or _is_type_level_mapping(source, match.end())
+        ):
+            # Class-level @RequestMapping is a path prefix, not a handler.
+            continue
         method_match = SPRING_METHOD_ARG.search(args)
         if method_match:
             method = method_match.group(1)
@@ -146,6 +152,12 @@ def _extract_spring(ctx: FileContext, result: Extraction) -> None:
             line_of(source, match.start()),
             "spring-http",
         )
+
+
+def _is_type_level_mapping(source: str, index: int) -> bool:
+    rest = source[index:]
+    rest = re.sub(r"^(?:\s|@[A-Za-z_][\w.]*(?:\([^)]*\))?)*", "", rest)
+    return bool(re.match(r"(?:public|protected|private|abstract|final|\s)*(?:class|interface|record)\b", rest))
 
 
 def _extract_python(ctx: FileContext, result: Extraction) -> None:
@@ -251,11 +263,17 @@ def _extract_go(ctx: FileContext, result: Extraction) -> None:
         )
     framework = "gin" if "gin-gonic" in source or "gin." in source else "echo" if "labstack/echo" in source else "go"
     for match in GO_ROUTER.finditer(source):
+        path = match.group("path")
+        if "://" in path or path.startswith("http"):
+            continue
+        prefix = source[max(0, match.start() - 24) : match.start()]
+        if re.search(r"\b(?:http|client|httpClient)\s*$", prefix):
+            continue
         add_endpoint(
             result,
             ctx,
             match.group("verb"),
-            match.group("path"),
+            path,
             line_of(source, match.start()),
             framework,
         )

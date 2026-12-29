@@ -42,7 +42,9 @@ mcp = FastMCP(
         "Elasticsearch indices, S3 buckets, and optional SCIP compiler symbols. "
         "For agent workflows, prefer impact_of_diff, find_orphan_boundaries, and explain_flow. "
         "Tool results are compact and token-budgeted (default 4000). Pass token_budget to raise "
-        "or lower the limit. When truncated is true, omitted counts and hint say how to get more."
+        "or lower the limit. When truncated is true, omitted counts and hint say how to get more. "
+        "Cross-repo edges include confidence, matching rule, and summarized evidence; "
+        "pass include_evidence=true for full file/line evidence."
     ),
 )
 
@@ -372,32 +374,60 @@ def search_symbols(
 
 
 @mcp.tool
-def get_symbol_context(name_or_id: str, token_budget: int | None = None) -> dict[str, Any]:
+def get_symbol_context(
+    name_or_id: str,
+    token_budget: int | None = None,
+    include_evidence: bool = False,
+) -> dict[str, Any]:
     """Return a symbol or node with its file, neighbors, and incident edges."""
-    return format_symbol_context(get_queries().get_symbol_context(name_or_id), token_budget=token_budget)
+    return format_symbol_context(
+        get_queries().get_symbol_context(name_or_id),
+        token_budget=token_budget,
+        include_evidence=include_evidence,
+    )
 
 
 @mcp.tool
-def list_boundaries(kind: str | None = None, token_budget: int | None = None) -> dict[str, Any]:
+def list_boundaries(
+    kind: str | None = None,
+    token_budget: int | None = None,
+    include_evidence: bool = False,
+) -> dict[str, Any]:
     """List HTTP, OpenAPI, SQL, Kafka, RabbitMQ, NATS, SQS, SNS, gRPC, GraphQL, Kubernetes, infra, BPMN, DMN, artifact, SOAP, schema, Redis, MongoDB, Elasticsearch, S3, and SCIP boundary nodes and their edges."""
-    return format_list_boundaries(get_queries().list_boundaries(kind=kind), token_budget=token_budget)
+    return format_list_boundaries(
+        get_queries().list_boundaries(kind=kind),
+        token_budget=token_budget,
+        include_evidence=include_evidence,
+    )
 
 
 @mcp.tool
 def trace_cross_repo(
-    name_or_id: str, depth: int = 6, token_budget: int | None = None
+    name_or_id: str,
+    depth: int = 6,
+    token_budget: int | None = None,
+    include_evidence: bool = False,
 ) -> dict[str, Any]:
     """Trace deterministic cross-repo hops from a symbol, endpoint, table, topic, subject, queue, gRPC method, GraphQL operation, BPMN process, DMN decision, infra service, artifact, SOAP operation, schema type, Redis key, MongoDB collection, Elasticsearch index, S3 bucket, or SCIP symbol."""
-    return format_trace(get_queries().trace_cross_repo(name_or_id, depth=depth), token_budget=token_budget)
+    return format_trace(
+        get_queries().trace_cross_repo(name_or_id, depth=depth),
+        token_budget=token_budget,
+        include_evidence=include_evidence,
+    )
 
 
 @mcp.tool
 def blast_radius(
-    name_or_id: str, depth: int = 5, token_budget: int | None = None
+    name_or_id: str,
+    depth: int = 5,
+    token_budget: int | None = None,
+    include_evidence: bool = False,
 ) -> dict[str, Any]:
     """Compute the cross-repo blast radius of a symbol, endpoint, table, topic, subject, queue, gRPC method, GraphQL operation, BPMN process, DMN decision, infra service, artifact, SOAP operation, schema type, Redis key, MongoDB collection, Elasticsearch index, S3 bucket, or SCIP symbol."""
     return format_blast_radius(
-        get_queries().blast_radius(name_or_id, depth=depth), token_budget=token_budget
+        get_queries().blast_radius(name_or_id, depth=depth),
+        token_budget=token_budget,
+        include_evidence=include_evidence,
     )
 
 
@@ -443,6 +473,7 @@ def explain_flow(
     direction: str = "downstream",
     max_depth: int = 5,
     token_budget: int | None = None,
+    include_evidence: bool = False,
 ) -> dict[str, Any]:
     """Trace an end-to-end cross-repo flow and return hops, a Mermaid diagram, and a narrative."""
     return format_flow(
@@ -453,6 +484,7 @@ def explain_flow(
             max_depth=max_depth,
         ),
         token_budget=token_budget,
+        include_evidence=include_evidence,
     )
 
 
