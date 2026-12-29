@@ -4,14 +4,21 @@ on:
   push:
     branches: [main]
 
+# Default GITHUB_TOKEN permissions in this repository are read-only.
+# Declare every write scope this workflow needs.
 permissions:
   contents: write
   issues: write
   pull-requests: write
+  actions: write
 
 jobs:
   release-please:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
     outputs:
       release_created: ${{ steps.release.outputs.release_created }}
       tag_name: ${{ steps.release.outputs.tag_name }}
