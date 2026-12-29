@@ -199,10 +199,15 @@ async def test_mcp_agent_tools(tmp_path: Path) -> None:
             {"repo": "order-service", "changed_files": ["src/main/java/com/example/orders/OrderEvents.java"]},
         )
         assert "fulfillment-worker" in {item["repo"] for item in impact.data["impacted_repos"]}
+        assert impact.data["token_budget"] == 4000
         orphans = await client.call_tool("find_orphan_boundaries", {})
         assert orphans.data["counts"]["unconsumed_producers"] >= 1
         flow = await client.call_tool("explain_flow", {"start": "POST /orders"})
         assert flow.data["mermaid"].startswith("flowchart LR")
+        assert flow.data["summary"]
+        assert "narrative" not in flow.data
+        tools = {tool.name: tool for tool in await client.list_tools()}
+        assert "token_budget" in tools["impact_of_diff"].inputSchema["properties"]
 
 
 def test_cli_agent_commands(tmp_path: Path) -> None:

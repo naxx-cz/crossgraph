@@ -35,20 +35,24 @@ async def test_mcp_tools_after_scan(tmp_path: Path, multi_repo_root: Path) -> No
         } <= names
 
         repos = await client.call_tool("list_repos", {})
-        repo_payload = repos.data
+        repo_payload = repos.data["items"]
         assert len(repo_payload) == 4
+        assert repos.data["truncated"] is False
 
         search = await client.call_tool("search_symbols", {"query": "OrderController"})
-        assert any(item["name"] == "OrderController" for item in search.data)
+        assert any(item["name"] == "OrderController" for item in search.data["items"])
 
         context = await client.call_tool("get_symbol_context", {"name_or_id": "get_inventory"})
         assert context.data["node"]["name"] == "get_inventory"
 
         boundaries = await client.call_tool("list_boundaries", {"kind": "kafka_topic"})
-        assert any(item["name"] == "order-events" for item in boundaries.data)
+        assert any(item["name"] == "order-events" for item in boundaries.data["items"])
 
         trace = await client.call_tool("trace_cross_repo", {"name_or_id": "order-events"})
         assert "order-service" in trace.data["repos"]
+        assert trace.data["hops"]
+        assert isinstance(trace.data["hops"][0]["src"], str)
 
         blast = await client.call_tool("blast_radius", {"name_or_id": "orders"})
         assert "order-service" in blast.data["affected_repos"]
+        assert blast.data["estimated_tokens"] <= blast.data["token_budget"]

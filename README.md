@@ -134,6 +134,8 @@ Supported languages, frameworks, node kinds, and config keys: [docs/configuratio
 | `find_orphan_boundaries` | Dangling topics, unresolved clients, unused datastores, unimplemented tasks, unused schemas |
 | `explain_flow` | End-to-end hops, Mermaid diagram, and narrative |
 
+MCP tool results are compact and token-budgeted (default 4000 estimated tokens). Pass `token_budget` to raise or lower the limit. Truncated responses set `truncated: true` and include `omitted` counts plus a `hint` for retrieving more. CLI commands still print the full query JSON. Response-shape details: [CHANGELOG.md](CHANGELOG.md).
+
 Client configs for Cursor, Claude, and Kubernetes harnesses: [docs/mcp-clients.md](docs/mcp-clients.md).
 
 Streamable HTTP also serves `GET /health`, `GET /ready`, `POST /reindex`, `POST /import-scip`, and `POST /webhooks/git`.
@@ -160,6 +162,7 @@ Agents reach `http://crossgraph.crossgraph.svc.cluster.local:8080/mcp`. See [dep
 | [docs/getting-started.md](docs/getting-started.md) | Install, `crossgraph.yaml`, first scan, SCIP import |
 | [docs/configuration.md](docs/configuration.md) | Schema, env vars, SQLite vs PostgreSQL, supported stacks |
 | [docs/mcp-clients.md](docs/mcp-clients.md) | Cursor, Claude, Kubernetes agent harness |
+| [CHANGELOG.md](CHANGELOG.md) | MCP response-shape changes and release notes |
 | [docs/docker-and-kubernetes.md](docs/docker-and-kubernetes.md) | Docker, Compose, Kubernetes, webhooks, troubleshooting |
 
 ## Development
