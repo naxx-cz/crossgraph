@@ -8,7 +8,7 @@ on:
       tag:
         description: Git tag whose server.json should be published
         required: false
-        default: v0.1.1
+        default: ""
   push:
     branches: [main]
     paths:

@@ -1,0 +1,25 @@
+# Contributing
+
+## Pull request titles
+
+This repository squash-merges pull requests. The pull request title becomes the commit on `main`, and release-please uses that commit to decide the next version and to write `CHANGELOG.md`.
+
+Use a [Conventional Commits](https://www.conventionalcommits.org/) title:
+
+| Title | Next version |
+| --- | --- |
+| `fix: correct orphan boundary detection` | patch (`0.2.0` → `0.2.1`) |
+| `feat: add Helm chart extractor` | minor (`0.2.0` → `0.3.0`) |
+| `feat!: change MCP blast_radius payload` | major (`0.2.0` → `1.0.0`) |
+| `docs: clarify workspace setup` | no release by itself |
+| `ci: add release-please` | no release by itself |
+
+A breaking change can also be marked with a `BREAKING CHANGE:` footer in the pull request body.
+
+Allowed types: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`. An optional scope is allowed, for example `fix(mcp): ...`.
+
+CI checks the pull request title. Release pull requests opened by release-please already use a conventional title such as `chore(main): release 0.3.0`.
+
+## Releases
+
+See the Releases section in [README.md](README.md).
