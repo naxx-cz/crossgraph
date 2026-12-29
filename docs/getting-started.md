@@ -19,7 +19,7 @@ uvx crossgraph --help
 uvx crossgraph init
 ```
 
-`uvx crossgraph==0.1.1` pins a release. `pip install crossgraph` also installs the `crossgraph` console script.
+`uvx crossgraph==0.2.0` pins a release. `pip install crossgraph` also installs the `crossgraph` console script.
 
 From a git checkout:
 

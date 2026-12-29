@@ -2,26 +2,28 @@
 
 ## Unreleased
 
+## 0.2.0 - 2026-12-29
+
 ### Added
 
-- Cross-repo edges persist a matching `rule`, `confidence` score, and source `evidence` (file path and line, on both sides when available). MCP tools summarize evidence by default; pass `include_evidence=true` for the full list. CLI query JSON includes the complete evidence records.
-- Opening a database created before this change adds `confidence`, `rule`, and `evidence` columns on `edges` (`schema_version` 2).
-- Packaging metadata, console entry point, and `python -m crossgraph` support for installing from PyPI and running with `uvx crossgraph`.
-- GitHub Actions workflow `.github/workflows/publish-pypi.yml` publishes the wheel and sdist to PyPI with Trusted Publishing (GitHub OIDC) when a GitHub release is published.
-- `server.json` lists the PyPI package (`crossgraph`, runtime `uvx`) alongside the GHCR OCI image.
+- Cross-repo edges persist a matching `rule`, `confidence` score, and source `evidence` (file path and line, on both sides when available). MCP tools summarize evidence by default; pass `include_evidence=true` for the full list. CLI query JSON includes the complete evidence records. (#21)
+- Opening a database created before this change adds `confidence`, `rule`, and `evidence` columns on `edges` (`schema_version` 2). (#21)
+- Packaging metadata, console entry point, and `python -m crossgraph` support for installing from PyPI and running with `uvx crossgraph`. (#20)
+- GitHub Actions workflow `.github/workflows/publish-pypi.yml` publishes the wheel and sdist to PyPI with Trusted Publishing (GitHub OIDC) when a GitHub release is published. (#20)
+- `server.json` lists the PyPI package (`crossgraph`, runtime `uvx`) alongside the GHCR OCI image. (#20)
 
 ### Fixed
 
-- `explain_flow` no longer labels a shared Kafka topic with a neighboring consumer or producer repository, and intra-repo continuation no longer stitches unrelated symbols, clients, manifests, or migration files inside one repository.
-- `find_orphan_boundaries` no longer reports class-level Spring `@RequestMapping` phantoms, Go `http.Get` client calls extracted as endpoints, concrete path segments that match `{}` route params, or RabbitMQ exchanges whose bound queues are consumed.
+- `explain_flow` no longer labels a shared Kafka topic with a neighboring consumer or producer repository, and intra-repo continuation no longer stitches unrelated symbols, clients, manifests, or migration files inside one repository. (#21)
+- `find_orphan_boundaries` no longer reports class-level Spring `@RequestMapping` phantoms, Go `http.Get` client calls extracted as endpoints, concrete path segments that match `{}` route params, or RabbitMQ exchanges whose bound queues are consumed. (#21)
 
 ### Changed
 
-- Kubernetes samples now live only in `deploy/kubernetes/`. The legacy `deploy/k8s/` tree (port 8000) was removed so docs and manifests share one source of truth on port 8080.
-- MCP tool responses are compact and token-budgeted. The default budget is 4000 estimated tokens (`CROSSGRAPH_MCP_TOKEN_BUDGET` overrides the default). Every tool accepts optional `token_budget` (clamped to 256–32000).
-- MCP payloads drop null/empty fields, repeated node copies, and verbose nesting. Highest-impact items are returned first.
-- When a response is truncated, it includes `truncated: true`, `omitted` counts, and a `hint` explaining how to get more (`token_budget`, depth, or a narrower filter).
-- CLI commands still print the full query JSON. Only MCP tool results use the compact budgeted shape.
+- Kubernetes samples now live only in `deploy/kubernetes/`. The legacy `deploy/k8s/` tree (port 8000) was removed so docs and manifests share one source of truth on port 8080. (#20)
+- MCP tool responses are compact and token-budgeted. The default budget is 4000 estimated tokens (`CROSSGRAPH_MCP_TOKEN_BUDGET` overrides the default). Every tool accepts optional `token_budget` (clamped to 256–32000). (#19)
+- MCP payloads drop null/empty fields, repeated node copies, and verbose nesting. Highest-impact items are returned first. (#19)
+- When a response is truncated, it includes `truncated: true`, `omitted` counts, and a `hint` explaining how to get more (`token_budget`, depth, or a narrower filter). (#19)
+- CLI commands still print the full query JSON. Only MCP tool results use the compact budgeted shape. (#19)
 
 #### MCP response shape changes
 

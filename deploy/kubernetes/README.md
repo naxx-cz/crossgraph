@@ -33,7 +33,7 @@ Health checks:
 1. Build or pull the image:
 
 ```bash
-docker build -t crossgraph:0.1.1 .
+docker build -t crossgraph:0.2.0 .
 # or
 docker pull ghcr.io/naxx-cz/crossgraph:latest
 ```
