@@ -18,7 +18,7 @@ uvx crossgraph search OrderController
 uvx crossgraph serve --transport stdio
 ```
 
-Pin a release with `uvx crossgraph==0.2.0 serve --transport stdio`. MCP client configs that launch `uvx` are in [docs/mcp-clients.md](docs/mcp-clients.md). The first PyPI upload happens when a GitHub release is published and Trusted Publishing is configured.
+Pin a release with `uvx crossgraph==0.2.0 serve --transport stdio`. MCP client configs that launch `uvx` are in [docs/mcp-clients.md](docs/mcp-clients.md). PyPI uploads happen when a GitHub release is published and Trusted Publishing is configured.
 
 ### Local uv in 60 seconds
 
@@ -177,6 +177,7 @@ Agents reach `http://crossgraph.crossgraph.svc.cluster.local:8080/mcp`. See [dep
 | [docs/configuration.md](docs/configuration.md) | Schema, env vars, SQLite vs PostgreSQL, supported stacks |
 | [docs/mcp-clients.md](docs/mcp-clients.md) | Cursor, Claude, Kubernetes agent harness |
 | [CHANGELOG.md](CHANGELOG.md) | MCP response-shape changes and release notes |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Conventional Commit titles and the release flow |
 | [docs/docker-and-kubernetes.md](docs/docker-and-kubernetes.md) | Docker, Compose, Kubernetes, webhooks, troubleshooting |
 
 ## Development
@@ -186,6 +187,20 @@ uv sync --extra dev
 uv run ruff check
 uv run pytest
 ```
+
+Pull request titles must follow [Conventional Commits](https://www.conventionalcommits.org/) because squash merges use the title as the commit on `main`. Examples: `feat: add Helm extractor`, `fix: correct orphan detection`, `ci: add release-please`. Details: [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Releases
+
+release-please watches `main` and keeps one release pull request up to date. That pull request bumps `pyproject.toml`, `src/crossgraph/__init__.py`, `uv.lock`, and `server.json`, and writes `CHANGELOG.md` from Conventional Commits since the last `vX.Y.Z` tag.
+
+Merge the release pull request when you want to ship. release-please then creates the `vX.Y.Z` tag and GitHub release. The release-please workflow dispatches the existing publish workflows so GHCR, PyPI, and the MCP Registry still publish automatically. Those publishes stay in `ci.yml`, `publish-pypi.yml`, and `publish-mcp.yml`, which keeps PyPI Trusted Publishing bound to `publish-pypi.yml` and the `pypi` environment. No personal access token is required.
+
+The repository must allow GitHub Actions to create pull requests (`Settings` → `Actions` → `General` → `Workflow permissions`). Release pull requests opened with `GITHUB_TOKEN` may show an approval banner before CI runs; approve those workflows so the version bump is tested before merge.
+
+You can still publish by hand: create a GitHub release with tag `vX.Y.Z` after the version fields match that tag. Tag pushes and `release: published` continue to trigger the same GHCR, PyPI, and MCP Registry workflows.
+
+`feat:` bumps the minor version, `fix:` bumps the patch version, and `feat!:` or a `BREAKING CHANGE:` footer bumps the major version. `docs:` and `ci:` commits do not open a release by themselves.
 
 ## Glama
 

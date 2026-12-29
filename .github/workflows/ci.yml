@@ -5,12 +5,23 @@ on:
     branches: [main]
     tags: ["v*"]
   pull_request:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Git tag to build and publish (for example v0.2.0)
+        required: true
+        type: string
+
+permissions:
+  contents: read
 
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.sha }}
       - uses: astral-sh/setup-uv@v5
         with:
           python-version: "3.12"
@@ -25,6 +36,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.sha }}
       - uses: astral-sh/setup-uv@v5
         with:
           python-version: "3.12"
@@ -62,6 +75,10 @@ jobs:
           readme = Path("README.md").read_text(encoding="utf-8")
           if f"mcp-name: {server['name']}" not in readme:
               errors.append("README.md is missing the MCP Registry mcp-name marker")
+          lock = tomllib.loads(Path("uv.lock").read_text(encoding="utf-8"))
+          locked = [pkg for pkg in lock.get("package", []) if pkg.get("name") == name]
+          if not locked or locked[0].get("version") != version:
+              errors.append("uv.lock version does not match pyproject.toml")
           if errors:
               raise SystemExit("\n".join(errors))
           print(f"{name} {version} metadata is consistent")
@@ -88,9 +105,11 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.sha }}
       - uses: docker/setup-buildx-action@v3
       - name: Log in to GitHub Container Registry
-        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+        if: (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))) || (github.event_name == 'workflow_dispatch' && startsWith(inputs.tag, 'v'))
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
@@ -102,17 +121,20 @@ jobs:
         with:
           images: ghcr.io/naxx-cz/crossgraph
           tags: |
-            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
+            type=raw,value=latest,enable=${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
             type=sha,prefix=sha-
             type=ref,event=tag
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=${{ inputs.tag }},enable=${{ github.event_name == 'workflow_dispatch' && startsWith(inputs.tag, 'v') }}
+            type=semver,pattern={{version}},value=${{ inputs.tag }},enable=${{ github.event_name == 'workflow_dispatch' && startsWith(inputs.tag, 'v') }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ inputs.tag }},enable=${{ github.event_name == 'workflow_dispatch' && startsWith(inputs.tag, 'v') }}
       - name: Build and optionally push
         uses: docker/build-push-action@v6
         with:
           context: .
           file: ./Dockerfile
-          push: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) }}
+          push: ${{ (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))) || (github.event_name == 'workflow_dispatch' && startsWith(inputs.tag, 'v')) }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
