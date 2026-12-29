@@ -7,7 +7,8 @@ import re
 from collections import deque
 from typing import Any
 
-from crossgraph.models import BOUNDARY_EDGES, Edge, EdgeKind, Node, NodeKind
+from crossgraph.evidence import compact_evidence
+from crossgraph.models import BOUNDARY_EDGES, SHARED_BOUNDARY_KINDS, Edge, EdgeKind, Node, NodeKind
 from crossgraph.query.common import compact_node, node_repos
 from crossgraph.store import GraphStore
 
@@ -183,6 +184,31 @@ def _build_adjacency(store: GraphStore) -> dict[str, list[tuple[str, Edge, str]]
     return adjacency
 
 
+OUTBOUND_RUNTIME_EDGES = {
+    EdgeKind.KAFKA_PRODUCES,
+    EdgeKind.RABBITMQ_PUBLISHES,
+    EdgeKind.NATS_PUBLISHES,
+    EdgeKind.SQS_SENDS,
+    EdgeKind.SNS_PUBLISHES,
+    EdgeKind.SQL_READS,
+    EdgeKind.SQL_WRITES,
+    EdgeKind.REDIS_READS,
+    EdgeKind.REDIS_WRITES,
+    EdgeKind.REDIS_PUBLISHES,
+    EdgeKind.MONGO_READS,
+    EdgeKind.MONGO_WRITES,
+    EdgeKind.ELASTICSEARCH_READS,
+    EdgeKind.ELASTICSEARCH_WRITES,
+    EdgeKind.S3_READS,
+    EdgeKind.S3_WRITES,
+    EdgeKind.GRPC_CALLS,
+    EdgeKind.GRAPHQL_CALLS,
+    EdgeKind.SOAP_CALLS,
+    EdgeKind.BPMN_STARTS_PROCESS,
+}
+SCHEMA_PATH_MARKERS = ("migration/", "migrations/", "changelog", "liquibase/", "schema.prisma")
+
+
 def _add_intra_repo_continuation(
     store: GraphStore,
     adjacency: dict[str, list[tuple[str, Edge, str]]],
@@ -191,42 +217,103 @@ def _add_intra_repo_continuation(
 
     Extractors often attach Kafka, SQL, BPMN, and datastore edges to files rather
     than to the controller method that triggers them. Continuation lets a flow
-    enter a service through HTTP and then leave through that service's other
-    boundaries.
+    enter a service through HTTP and then leave through that service's runtime
+    outbound boundaries. It does not wire every symbol to every owner in the repo.
     """
-    owners_by_repo: dict[str, set[str]] = {}
     nodes_by_repo: dict[str, list[Node]] = {}
+    nodes_by_file: dict[tuple[str, str], list[Node]] = {}
+    runtime_owners_by_repo: dict[str, set[str]] = {}
+    runtime_owners_by_file: dict[tuple[str, str], set[str]] = {}
     for node in store.list_nodes():
         if not node.repo or node.kind == NodeKind.REPOSITORY:
             continue
         nodes_by_repo.setdefault(node.repo, []).append(node)
-        outgoing, _incoming = store.neighbors(node.id)
-        if any(edge.kind in BOUNDARY_EDGES for edge in outgoing):
-            owners_by_repo.setdefault(node.repo, set()).add(node.id)
-    stitch_kinds = {
+        if node.path:
+            nodes_by_file.setdefault((node.repo, node.path), []).append(node)
+        if not _is_runtime_owner(store, node):
+            continue
+        runtime_owners_by_repo.setdefault(node.repo, set()).add(node.id)
+        if node.path:
+            runtime_owners_by_file.setdefault((node.repo, node.path), set()).add(node.id)
+
+    def stitch(src_id: str, dst_id: str, repo: str) -> None:
+        if src_id == dst_id:
+            return
+        edge = Edge(
+            src=src_id,
+            dst=dst_id,
+            kind=EdgeKind.CALLS,
+            extra={"flow_edge": "INTRA_REPO", "repo": repo},
+            confidence=0.55,
+            rule="intra_repo_runtime_continuation",
+        )
+        adjacency.setdefault(src_id, []).append((dst_id, edge, "forward"))
+        adjacency.setdefault(dst_id, []).append((src_id, edge, "reverse"))
+
+    local_kinds = {
         NodeKind.FILE,
         NodeKind.SYMBOL,
         NodeKind.HTTP_ENDPOINT,
         NodeKind.HTTP_CLIENT_CALL,
     }
-    for repo, nodes in nodes_by_repo.items():
-        owners = owners_by_repo.get(repo) or set()
+    for (repo, path), nodes in nodes_by_file.items():
+        owners = runtime_owners_by_file.get((repo, path)) or set()
         if not owners:
             continue
         for node in nodes:
-            if node.kind not in stitch_kinds:
+            if node.kind not in local_kinds or node.kind == NodeKind.HTTP_CLIENT_CALL:
                 continue
             for owner_id in owners:
-                if owner_id == node.id:
+                owner = store.get_node(owner_id)
+                if owner is not None and owner.kind == NodeKind.HTTP_CLIENT_CALL:
                     continue
-                edge = Edge(
-                    src=node.id,
-                    dst=owner_id,
-                    kind=EdgeKind.CALLS,
-                    extra={"flow_edge": "INTRA_REPO", "repo": repo},
+                stitch(node.id, owner_id, repo)
+
+    entry_kinds = {NodeKind.HTTP_ENDPOINT, NodeKind.FILE, NodeKind.SYMBOL}
+    for repo, nodes in nodes_by_repo.items():
+        owners = runtime_owners_by_repo.get(repo) or set()
+        if not owners:
+            continue
+        entries = [
+            node
+            for node in nodes
+            if node.kind == NodeKind.HTTP_ENDPOINT
+            or (
+                node.kind in entry_kinds
+                and node.path
+                and any(
+                    other.kind == NodeKind.HTTP_ENDPOINT
+                    for other in nodes_by_file.get((repo, node.path), [])
                 )
-                adjacency.setdefault(node.id, []).append((owner_id, edge, "forward"))
-                adjacency.setdefault(owner_id, []).append((node.id, edge, "reverse"))
+            )
+        ]
+        for entry in entries:
+            for owner_id in owners:
+                owner = store.get_node(owner_id)
+                if owner is None:
+                    continue
+                if owner.kind == NodeKind.HTTP_CLIENT_CALL and owner.path == entry.path:
+                    stitch(entry.id, owner_id, repo)
+                    continue
+                if owner.path and entry.path and owner.path == entry.path:
+                    continue
+                stitch(entry.id, owner_id, repo)
+
+
+def _is_runtime_owner(store: GraphStore, node: Node) -> bool:
+    if node.kind == NodeKind.HTTP_CLIENT_CALL:
+        return True
+    if _is_schema_file(node):
+        return False
+    outgoing, _incoming = store.neighbors(node.id)
+    return any(edge.kind in OUTBOUND_RUNTIME_EDGES for edge in outgoing)
+
+
+def _is_schema_file(node: Node) -> bool:
+    path = (node.path or "").replace("\\", "/").lower()
+    if any(marker in path for marker in SCHEMA_PATH_MARKERS):
+        return True
+    return bool(node.extra.get("schema_tool"))
 
 
 def _allowed(direction: str, sense: str) -> bool:
@@ -337,32 +424,53 @@ def _make_hop(
     dst = store.get_node(to_id)
     if src is None or dst is None:
         return None
-    boundary = dst if dst.kind not in {NodeKind.FILE, NodeKind.SYMBOL, NodeKind.REPOSITORY} else src
+    boundary = _hop_boundary(src, dst, edge)
     line = edge.extra.get("line") if isinstance(edge.extra, dict) else None
     file_path = src.path or dst.path
     if not isinstance(line, int):
         line = src.start_line or dst.start_line
     from_repo = _display_repo(store, src)
     to_repo = _display_repo(store, dst)
-    return {
+    payload = {
         "step": step,
         "from_repo": from_repo,
         "from_node": src.name,
         "from_id": src.id,
         "edge_type": str(edge.extra.get("flow_edge") or edge.kind),
-        "boundary_kind": str(boundary.kind),
+        "boundary_kind": str(boundary.kind) if boundary else None,
+        "boundary": boundary.name if boundary else None,
         "to_repo": to_repo,
         "to_node": dst.name,
         "to_id": dst.id,
         "file": file_path,
         "line": line,
     }
+    payload.update(compact_evidence(edge, include_evidence=True))
+    summary = compact_evidence(edge, include_evidence=False).get("evidence")
+    if summary:
+        payload["evidence_summary"] = summary
+    return payload
+
+
+def _hop_boundary(src: Node, dst: Node, edge: Edge) -> Node | None:
+    local = {NodeKind.FILE, NodeKind.SYMBOL, NodeKind.REPOSITORY}
+    if dst.kind not in local:
+        return dst
+    if src.kind not in local:
+        return src
+    if edge.kind in BOUNDARY_EDGES:
+        return dst if dst.kind not in {NodeKind.FILE, NodeKind.SYMBOL} else src
+    return None
 
 
 def _display_repo(store: GraphStore, node: Node) -> str | None:
+    if node.kind in SHARED_BOUNDARY_KINDS and not node.repo:
+        return None
     repos = node_repos(node)
     if repos:
         return sorted(repos)[0]
+    if node.kind in SHARED_BOUNDARY_KINDS:
+        return None
     outgoing, incoming = store.neighbors(node.id)
     found: set[str] = set()
     for edge in (*outgoing, *incoming):

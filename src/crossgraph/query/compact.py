@@ -6,6 +6,8 @@ import json
 import os
 from typing import Any
 
+from crossgraph.evidence import compact_evidence
+
 DEFAULT_TOKEN_BUDGET = 4000
 MIN_TOKEN_BUDGET = 256
 MAX_TOKEN_BUDGET = 32_000
@@ -79,7 +81,8 @@ ORPHAN_BUCKETS = (
 LOCAL_EDGE_KINDS = {"CONTAINS", "DEFINES", "CALLS", "IMPORTS", "INHERITS"}
 HINT = (
     "Raise token_budget, lower depth/max_depth, or narrow the query "
-    "(repo, kind, start/target) to retrieve omitted items."
+    "(repo, kind, start/target) to retrieve omitted items. "
+    "Pass include_evidence=true for full edge evidence."
 )
 
 
@@ -153,7 +156,7 @@ def compact_node(node: dict[str, Any] | None) -> dict[str, Any] | None:
     return compact_value(payload)
 
 
-def compact_edge(edge: dict[str, Any]) -> dict[str, Any]:
+def compact_edge(edge: dict[str, Any], *, include_evidence: bool = False) -> dict[str, Any]:
     payload: dict[str, Any] = {
         "src": edge.get("src"),
         "dst": edge.get("dst"),
@@ -168,6 +171,7 @@ def compact_edge(edge: dict[str, Any]) -> dict[str, Any]:
         }
         if useful:
             payload["extra"] = useful
+    payload.update(compact_evidence(edge, include_evidence=include_evidence))
     return compact_value(payload)
 
 
@@ -185,20 +189,30 @@ def format_search_symbols(
 
 
 def format_list_boundaries(
-    rows: list[dict[str, Any]], token_budget: int | None = None
+    rows: list[dict[str, Any]],
+    token_budget: int | None = None,
+    *,
+    include_evidence: bool = False,
 ) -> dict[str, Any]:
-    items = [_compact_boundary(row) for row in rows]
+    items = [_compact_boundary(row, include_evidence=include_evidence) for row in rows]
     items.sort(key=_node_rank)
     return _budget_list(items, token_budget, item_label="boundaries")
 
 
 def format_symbol_context(
-    payload: dict[str, Any], token_budget: int | None = None
+    payload: dict[str, Any],
+    token_budget: int | None = None,
+    *,
+    include_evidence: bool = False,
 ) -> dict[str, Any]:
     if payload.get("error"):
         return _finalize(dict(payload), token_budget, omitted={})
-    outgoing = [compact_edge(edge) for edge in payload.get("outgoing") or []]
-    incoming = [compact_edge(edge) for edge in payload.get("incoming") or []]
+    outgoing = [
+        compact_edge(edge, include_evidence=include_evidence) for edge in payload.get("outgoing") or []
+    ]
+    incoming = [
+        compact_edge(edge, include_evidence=include_evidence) for edge in payload.get("incoming") or []
+    ]
     outgoing.sort(key=_edge_rank)
     incoming.sort(key=_edge_rank)
     neighbors = []
@@ -230,7 +244,12 @@ def format_symbol_context(
     return _fit_context(result, token_budget)
 
 
-def format_trace(payload: dict[str, Any], token_budget: int | None = None) -> dict[str, Any]:
+def format_trace(
+    payload: dict[str, Any],
+    token_budget: int | None = None,
+    *,
+    include_evidence: bool = False,
+) -> dict[str, Any]:
     if payload.get("error"):
         return _finalize(dict(payload), token_budget, omitted={})
     start = compact_node(payload.get("start"))
@@ -243,7 +262,7 @@ def format_trace(payload: dict[str, Any], token_budget: int | None = None) -> di
     if start:
         nodes.sort(key=lambda node: 0 if node.get("id") == start.get("id") else 1)
     edges = [
-        compact_edge(edge)
+        compact_edge(edge, include_evidence=include_evidence)
         for edge in payload.get("edges") or []
         if str(edge.get("kind") or "") not in LOCAL_EDGE_KINDS
     ]
@@ -263,7 +282,10 @@ def format_trace(payload: dict[str, Any], token_budget: int | None = None) -> di
 
 
 def format_blast_radius(
-    payload: dict[str, Any], token_budget: int | None = None
+    payload: dict[str, Any],
+    token_budget: int | None = None,
+    *,
+    include_evidence: bool = False,
 ) -> dict[str, Any]:
     if payload.get("error"):
         return _finalize(dict(payload), token_budget, omitted={})
@@ -273,7 +295,7 @@ def format_blast_radius(
     if start:
         nodes.sort(key=lambda node: 0 if node.get("id") == start.get("id") else 1)
     edges = [
-        compact_edge(edge)
+        compact_edge(edge, include_evidence=include_evidence)
         for edge in payload.get("edges") or []
         if str(edge.get("kind") or "") not in LOCAL_EDGE_KINDS
     ]
@@ -383,10 +405,15 @@ def format_orphans(payload: dict[str, Any], token_budget: int | None = None) -> 
     return _fit_orphans(compact_value(result), token_budget)
 
 
-def format_flow(payload: dict[str, Any], token_budget: int | None = None) -> dict[str, Any]:
+def format_flow(
+    payload: dict[str, Any],
+    token_budget: int | None = None,
+    *,
+    include_evidence: bool = False,
+) -> dict[str, Any]:
     if payload.get("error"):
         return _finalize(dict(payload), token_budget, omitted={})
-    hops = [_compact_flow_hop(hop) for hop in payload.get("hops") or []]
+    hops = [_compact_flow_hop(hop, include_evidence=include_evidence) for hop in payload.get("hops") or []]
     hops.sort(key=lambda hop: int(hop.get("step") or 0))
     budget = resolve_token_budget(token_budget)
     result = compact_value(
@@ -407,12 +434,12 @@ def format_flow(payload: dict[str, Any], token_budget: int | None = None) -> dic
     return _fit_flow(result, token_budget)
 
 
-def _compact_boundary(row: dict[str, Any]) -> dict[str, Any]:
+def _compact_boundary(row: dict[str, Any], *, include_evidence: bool = False) -> dict[str, Any]:
     node = compact_node(row) or {}
     edges = []
     seen: set[tuple[Any, Any, Any]] = set()
     for edge in (*(row.get("outgoing") or []), *(row.get("incoming") or [])):
-        compacted = compact_edge(edge)
+        compacted = compact_edge(edge, include_evidence=include_evidence)
         key = (compacted.get("src"), compacted.get("dst"), compacted.get("kind"))
         if key in seen:
             continue
@@ -471,21 +498,31 @@ def _compact_trace_hop(hop: dict[str, Any]) -> dict[str, Any]:
     )
 
 
-def _compact_flow_hop(hop: dict[str, Any]) -> dict[str, Any]:
-    return compact_value(
-        {
-            "step": hop.get("step"),
-            "edge_type": hop.get("edge_type"),
-            "from_repo": hop.get("from_repo"),
-            "from_node": hop.get("from_node"),
-            "from_id": hop.get("from_id"),
-            "to_repo": hop.get("to_repo"),
-            "to_node": hop.get("to_node"),
-            "to_id": hop.get("to_id"),
-            "file": hop.get("file"),
-            "line": hop.get("line"),
-        }
-    )
+def _compact_flow_hop(hop: dict[str, Any], *, include_evidence: bool = False) -> dict[str, Any]:
+    payload = {
+        "step": hop.get("step"),
+        "edge_type": hop.get("edge_type"),
+        "from_repo": hop.get("from_repo"),
+        "from_node": hop.get("from_node"),
+        "from_id": hop.get("from_id"),
+        "to_repo": hop.get("to_repo"),
+        "to_node": hop.get("to_node"),
+        "to_id": hop.get("to_id"),
+        "boundary": hop.get("boundary"),
+        "file": hop.get("file"),
+        "line": hop.get("line"),
+        "confidence": hop.get("confidence"),
+        "rule": hop.get("rule"),
+    }
+    evidence = hop.get("evidence")
+    summary = hop.get("evidence_summary")
+    if include_evidence and isinstance(evidence, list):
+        payload["evidence"] = evidence
+    elif summary:
+        payload["evidence"] = summary
+    elif isinstance(evidence, str):
+        payload["evidence"] = evidence
+    return compact_value(payload)
 
 
 def _compact_mermaid(hops: list[dict[str, Any]], start: dict[str, Any]) -> str:

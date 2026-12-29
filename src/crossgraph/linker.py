@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from collections import defaultdict
 
+from crossgraph.evidence import HTTP_MATCH_CONFIDENCE, annotate_graph
 from crossgraph.extract.bpmn.code import default_bean_name
 from crossgraph.extract.http_emit import http_target_hints
 from crossgraph.extract.infra import service_from_value
-from crossgraph.http_paths import methods_match, paths_match
+from crossgraph.http_paths import methods_match, path_match_kind
 from crossgraph.ids import normalize_service_name, rabbitmq_queue_id, repo_id
 from crossgraph.models import Edge, EdgeKind, Graph, Node, NodeKind, SymbolKind
 
@@ -24,6 +25,7 @@ def link_graph(graph: Graph) -> Graph:
     _link_soap(graph)
     _link_schemas(graph)
     _link_scip(graph)
+    annotate_graph(graph)
     return graph
 
 
@@ -74,14 +76,21 @@ def _link_http(graph: Graph) -> None:
                 continue
             endpoint_method = str(endpoint.extra.get("method") or "GET")
             endpoint_path = str(endpoint.extra.get("path") or "")
-            if methods_match(call_method, endpoint_method) and paths_match(call_path, endpoint_path):
+            match_kind = path_match_kind(call_path, endpoint_path)
+            if methods_match(call_method, endpoint_method) and match_kind:
                 extra = {
                     "client_repo": call.repo,
                     "server_repo": endpoint.repo,
                     "path": endpoint_path,
+                    "path_match": match_kind,
+                    "client_path": call_path,
                 }
+                confidence = HTTP_MATCH_CONFIDENCE.get(match_kind, 0.9)
+                rule = f"http_method_path_{match_kind}"
                 if target_repos:
                     extra["resolved_via"] = "infra"
+                    confidence = min(0.98, confidence + 0.02)
+                    rule = f"{rule}_infra"
                     if call.extra.get("config_key"):
                         extra["config_key"] = call.extra.get("config_key")
                     if call.extra.get("target_service"):
@@ -92,6 +101,8 @@ def _link_http(graph: Graph) -> None:
                         dst=endpoint.id,
                         kind=EdgeKind.HTTP_CALLS,
                         extra=extra,
+                        confidence=confidence,
+                        rule=rule,
                     )
                 )
                 for caller_id in _caller_ids(call):
@@ -102,6 +113,8 @@ def _link_http(graph: Graph) -> None:
                                 dst=endpoint.id,
                                 kind=EdgeKind.HTTP_CALLS,
                                 extra={**extra, "caller": True},
+                                confidence=confidence,
+                                rule=rule,
                             )
                         )
 
@@ -135,7 +148,9 @@ def _link_openapi(graph: Graph) -> None:
                 continue
             server_method = str(server.extra.get("method") or "GET")
             server_path = str(server.extra.get("path") or "")
-            if methods_match(contract_method, server_method) and paths_match(contract_path, server_path):
+            match_kind = path_match_kind(contract_path, server_path)
+            if methods_match(contract_method, server_method) and match_kind:
+                confidence = HTTP_MATCH_CONFIDENCE.get(match_kind, 0.88)
                 graph.add_edge(
                     Edge(
                         src=server.id,
@@ -145,8 +160,11 @@ def _link_openapi(graph: Graph) -> None:
                             "server_repo": server.repo,
                             "contract_repo": contract.repo,
                             "path": contract_path,
+                            "path_match": match_kind,
                             "linked": True,
                         },
+                        confidence=confidence,
+                        rule=f"openapi_method_path_{match_kind}",
                     )
                 )
 
@@ -690,7 +708,17 @@ def _rewrite_node(graph: Graph, old: Node, canonical: Node) -> None:
         if src == edge.src and dst == edge.dst:
             continue
         del graph.edges[key]
-        rewritten.append(Edge(src=src, dst=dst, kind=edge.kind, extra={**edge.extra, "linked": True}))
+        rewritten.append(
+            Edge(
+                src=src,
+                dst=dst,
+                kind=edge.kind,
+                extra={**edge.extra, "linked": True},
+                confidence=edge.confidence,
+                rule=edge.rule,
+                evidence=list(edge.evidence),
+            )
+        )
     for edge in rewritten:
         graph.add_edge(edge)
     graph.nodes.pop(old.id, None)

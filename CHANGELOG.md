@@ -4,9 +4,16 @@
 
 ### Added
 
+- Cross-repo edges persist a matching `rule`, `confidence` score, and source `evidence` (file path and line, on both sides when available). MCP tools summarize evidence by default; pass `include_evidence=true` for the full list. CLI query JSON includes the complete evidence records.
+- Opening a database created before this change adds `confidence`, `rule`, and `evidence` columns on `edges` (`schema_version` 2).
 - Packaging metadata, console entry point, and `python -m crossgraph` support for installing from PyPI and running with `uvx crossgraph`.
 - GitHub Actions workflow `.github/workflows/publish-pypi.yml` publishes the wheel and sdist to PyPI with Trusted Publishing (GitHub OIDC) when a GitHub release is published.
 - `server.json` lists the PyPI package (`crossgraph`, runtime `uvx`) alongside the GHCR OCI image.
+
+### Fixed
+
+- `explain_flow` no longer labels a shared Kafka topic with a neighboring consumer or producer repository, and intra-repo continuation no longer stitches unrelated symbols, clients, manifests, or migration files inside one repository.
+- `find_orphan_boundaries` no longer reports class-level Spring `@RequestMapping` phantoms, Go `http.Get` client calls extracted as endpoints, concrete path segments that match `{}` route params, or RabbitMQ exchanges whose bound queues are consumed.
 
 ### Changed
 
@@ -25,3 +32,4 @@
 - `find_orphan_boundaries` items keep `file` / `line` / `reason` and drop the duplicated `locations` array. Extra sites, when present, appear in `also_at`. Full `counts` are preserved even if item lists are truncated.
 - `explain_flow` returns compact hops, a short `summary`, and a compact Mermaid diagram. The step-by-step `narrative` is included when `token_budget` is at least 8000.
 - `impact_of_diff` omits unchanged null hunk metadata, drops file nodes already listed in `changed_files`, and ranks `impacted_repos` with the origin repo first, then by risk and hop distance.
+- Boundary edges in MCP results include `confidence`, `rule`, and summarized `evidence`. Full evidence objects are returned when `include_evidence=true`.

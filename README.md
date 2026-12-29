@@ -128,8 +128,8 @@ Abridged real output:
 
 1. **Scan** reads `crossgraph.yaml` (or discovers Git repos) and walks each repository. Later scans are incremental.
 2. **Extract** uses tree-sitter plus framework, SQL, messaging, RPC, OpenAPI, migration, infrastructure, workflow, artifact, contract, and datastore extractors.
-3. **Link** connects clients to servers, producers to consumers, and shared contracts across repositories.
-4. **Store** persists the graph in SQLite (default) or PostgreSQL.
+3. **Link** connects clients to servers, producers to consumers, and shared contracts across repositories. Each cross-repo edge stores a matching `rule`, a `confidence` score, and source `evidence` (file path and line on each side when available).
+4. **Store** persists the graph in SQLite (default) or PostgreSQL. Opening an older database adds the edge evidence columns automatically.
 5. **Serve** exposes CLI commands and MCP tools over stdio or Streamable HTTP.
 
 Supported languages, frameworks, node kinds, and config keys: [docs/configuration.md](docs/configuration.md).
@@ -148,7 +148,7 @@ Supported languages, frameworks, node kinds, and config keys: [docs/configuratio
 | `find_orphan_boundaries` | Dangling topics, unresolved clients, unused datastores, unimplemented tasks, unused schemas |
 | `explain_flow` | End-to-end hops, Mermaid diagram, and narrative |
 
-MCP tool results are compact and token-budgeted (default 4000 estimated tokens). Pass `token_budget` to raise or lower the limit. Truncated responses set `truncated: true` and include `omitted` counts plus a `hint` for retrieving more. CLI commands still print the full query JSON. Response-shape details: [CHANGELOG.md](CHANGELOG.md).
+MCP tool results are compact and token-budgeted (default 4000 estimated tokens). Pass `token_budget` to raise or lower the limit. Truncated responses set `truncated: true` and include `omitted` counts plus a `hint` for retrieving more. Cross-repo edges include `confidence`, `rule`, and summarized `evidence` by default; pass `include_evidence=true` on `get_symbol_context`, `list_boundaries`, `trace_cross_repo`, `blast_radius`, and `explain_flow` for the full file/line evidence list. CLI commands still print the full query JSON, including complete evidence. Response-shape details: [CHANGELOG.md](CHANGELOG.md).
 
 Client configs for Cursor, Claude, and Kubernetes harnesses: [docs/mcp-clients.md](docs/mcp-clients.md).
 

@@ -114,6 +114,10 @@ def _extract_go_routes(
     for match in GO_VERB.finditer(source):
         obj = match.group("obj")
         path = match.group("path")
+        if obj.lower() in {"http", "client", "httpclient", "http_client"}:
+            continue
+        if "://" in path or path.startswith("http"):
+            continue
         prefix = prefixes.get(obj, "")
         for start, end, route_prefix in spans:
             if start <= match.start() <= end:

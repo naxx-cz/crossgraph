@@ -130,6 +130,8 @@ def _classify(
     ):
         produces = bool(kinds & PRODUCE_EDGES)
         consumes = bool(kinds & CONSUME_EDGES)
+        if node.kind == NodeKind.RABBITMQ_EXCHANGE and produces and not consumes:
+            consumes = _exchange_consumed_via_binding(store, node)
         if produces and not consumes:
             buckets["unconsumed_producers"].append(_orphan(store, node, "produced but never consumed"))
         elif consumes and not produces:
@@ -137,14 +139,17 @@ def _classify(
         return
 
     if node.kind == NodeKind.HTTP_CLIENT_CALL:
-        if EdgeKind.HTTP_CALLS not in {edge.kind for edge in store.list_edges(src=node.id)}:
-            buckets["unresolved_clients"].append(_orphan(store, node, "HTTP client has no matching server handler"))
+        linked = EdgeKind.HTTP_CALLS in {edge.kind for edge in store.list_edges(src=node.id)}
+        if not linked and not _http_client_has_matching_endpoint(store, node):
+            buckets["unresolved_clients"].append(
+                _orphan(store, node, "HTTP client has no matching server handler")
+            )
         return
 
     if node.kind == NodeKind.HTTP_ENDPOINT:
         callers = [edge for edge in edges if edge.kind == EdgeKind.HTTP_CALLS]
         defined = [edge for edge in edges if edge.kind == EdgeKind.OPENAPI_DEFINES]
-        if not callers:
+        if not callers and not _http_endpoint_has_matching_client(store, node):
             buckets["uncalled_endpoints"].append(_orphan(store, node, "HTTP endpoint has zero known callers"))
         if defined and not callers:
             buckets["unused_schemas"].append(_orphan(store, node, "OpenAPI contract has zero consumers"))
@@ -243,6 +248,47 @@ def _classify(
         if defined and not used:
             buckets["unused_schemas"].append(_orphan(store, node, "schema contract has zero consumers"))
         return
+
+
+def _exchange_consumed_via_binding(store: GraphStore, exchange: Node) -> bool:
+    for queue in store.list_nodes(kind=NodeKind.RABBITMQ_QUEUE):
+        bound = str(queue.extra.get("exchange") or "")
+        if bound != exchange.name:
+            continue
+        outgoing, incoming = store.neighbors(queue.id)
+        if any(edge.kind == EdgeKind.RABBITMQ_CONSUMES for edge in (*outgoing, *incoming)):
+            return True
+    return False
+
+
+def _http_client_has_matching_endpoint(store: GraphStore, client: Node) -> bool:
+    from crossgraph.http_paths import methods_match, path_match_kind
+
+    client_method = str(client.extra.get("method") or "GET")
+    client_path = str(client.extra.get("path") or client.name)
+    for endpoint in store.list_nodes(kind=NodeKind.HTTP_ENDPOINT):
+        if client.repo and endpoint.repo and client.repo == endpoint.repo and client.path == endpoint.path:
+            continue
+        endpoint_method = str(endpoint.extra.get("method") or "GET")
+        endpoint_path = str(endpoint.extra.get("path") or "")
+        if methods_match(client_method, endpoint_method) and path_match_kind(client_path, endpoint_path):
+            return True
+    return False
+
+
+def _http_endpoint_has_matching_client(store: GraphStore, endpoint: Node) -> bool:
+    from crossgraph.http_paths import methods_match, path_match_kind
+
+    endpoint_method = str(endpoint.extra.get("method") or "GET")
+    endpoint_path = str(endpoint.extra.get("path") or "")
+    for client in store.list_nodes(kind=NodeKind.HTTP_CLIENT_CALL):
+        if client.repo and endpoint.repo and client.repo == endpoint.repo and client.path == endpoint.path:
+            continue
+        client_method = str(client.extra.get("method") or "GET")
+        client_path = str(client.extra.get("path") or client.name)
+        if methods_match(client_method, endpoint_method) and path_match_kind(client_path, endpoint_path):
+            return True
+    return False
 
 
 def _delegate_linked(ref: str, linked_refs: set[str], delegates: list[Edge], store: GraphStore) -> bool:

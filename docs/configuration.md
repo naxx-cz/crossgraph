@@ -90,7 +90,7 @@ uv run crossgraph scan --db-url "$CROSSGRAPH_DB_URL"
 uv run crossgraph serve --transport http --host 0.0.0.0 --port 8080 --db-url "$CROSSGRAPH_DB_URL"
 ```
 
-The runtime depends on `psycopg` (`psycopg[binary]`). Prefer PostgreSQL when several processes share one graph, for example a Compose stack or a multi-pod harness. CrossGraph creates tables on startup; it does not run a separate migration tool.
+The runtime depends on `psycopg` (`psycopg[binary]`). Prefer PostgreSQL when several processes share one graph, for example a Compose stack or a multi-pod harness. CrossGraph creates tables on startup and upgrades older graphs in place: schema version 2 adds `confidence`, `rule`, and `evidence` on `edges`. It does not run a separate migration tool.
 
 Read-only snapshot mode: `crossgraph serve --readonly` opens SQLite with `immutable=1`. `/reindex`, `/import-scip`, and `/webhooks/git` return 403.
 
@@ -147,4 +147,4 @@ FastAPI / Starlette, Flask, Django / DRF, `requests` / `httpx` / `aiohttp`, SQLA
 
 Flyway, Liquibase XML / YAML / SQL, Prisma, TypeORM, Drizzle. Kubernetes, Helm, Docker Compose, and properties wiring. Flowable, Camunda 7, Activiti, Camunda 8 / Zeebe, DMN 1.1+. Maven, Gradle, npm, Go modules, `pyproject.toml`, NuGet. WSDL / XSD, JAX-WS, Spring-WS, Apache CXF, WCF, Avro, JSON Schema. Redis, MongoDB, Elasticsearch, S3 across the languages above.
 
-HTTP paths normalize `{id}`, `:id`, `[id]`, and `${id}` to `{}` so clients and servers can link across repositories.
+HTTP paths normalize `{id}`, `:id`, `[id]`, and `${id}` to `{}` so clients and servers can link across repositories. A concrete segment such as `sku-1` also matches a `{}` route parameter. Cross-repo links record the matching rule, a confidence score, and source evidence.
