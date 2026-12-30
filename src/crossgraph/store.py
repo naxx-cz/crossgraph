@@ -347,6 +347,26 @@ class GraphStore:
             conn.execute(delete(edges_table).where(edges_table.c.id.in_(edge_ids)))
             return len(edge_ids)
 
+    def replace_linker_edges(self, edges: list[Edge], nodes: dict[str, Node] | None = None) -> None:
+        """Replace persisted linker edges without rewriting the node table."""
+        if self.readonly:
+            raise RuntimeError("Cannot write to a read-only CrossGraph store")
+        from crossgraph.evidence import annotate_edge
+
+        self.delete_linker_edges()
+        persisted = []
+        for edge in edges:
+            if edge.src == edge.dst and edge.extra.get("unresolved"):
+                continue
+            src = nodes.get(edge.src) if nodes is not None else self.get_node(edge.src)
+            dst = nodes.get(edge.dst) if nodes is not None else self.get_node(edge.dst)
+            annotate_edge(edge, src, dst)
+            persisted.append(edge)
+        if not persisted:
+            return
+        with self.engine.begin() as conn:
+            conn.execute(edges_table.insert(), [_edge_row(edge) for edge in persisted])
+
     def gc_orphan_shared(self) -> int:
         if self.readonly:
             raise RuntimeError("Cannot write to a read-only CrossGraph store")
@@ -560,6 +580,7 @@ class GraphStore:
         src: str | None = None,
         dst: str | None = None,
         kind: str | None = None,
+        hydrate: bool = True,
     ) -> list[Edge]:
         if self._legacy_edge_schema:
             return self._list_edges_legacy(src=src, dst=dst, kind=kind)
@@ -573,6 +594,8 @@ class GraphStore:
         with self.engine.connect() as conn:
             rows = conn.execute(stmt).mappings().all()
         edges = [_row_to_edge(row) for row in rows]
+        if not hydrate:
+            return edges
         return [self._hydrate_edge(edge) for edge in edges]
 
     def _list_edges_legacy(
@@ -828,7 +851,7 @@ def load_graph(store: GraphStore) -> Graph:
     graph = Graph()
     for node in store.list_nodes():
         graph.add_node(node)
-    for edge in store.list_edges():
+    for edge in store.list_edges(hydrate=False):
         graph.edges[edge.key] = edge
     return graph
 

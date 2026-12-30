@@ -17,6 +17,12 @@ from crossgraph.extract.pipeline import (
 from crossgraph.incremental import detect_repo_changes
 from crossgraph.linker import link_graph
 from crossgraph.models import Graph
+from crossgraph.relink import (
+    apply_incremental_relink,
+    build_relink_plan,
+    snapshot_file_boundaries,
+    snapshot_graph_file,
+)
 from crossgraph.scip.importer import import_configured_scip
 from crossgraph.store import GraphStore, load_graph, open_store
 
@@ -31,6 +37,8 @@ class ScanStats:
     duration_ms: int = 0
     incremental: bool = True
     repos: list[str] = field(default_factory=list)
+    relink: str = "full"
+    relink_families: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -42,6 +50,8 @@ class ScanStats:
             "duration_ms": self.duration_ms,
             "incremental": self.incremental,
             "scanned_repos": list(self.repos),
+            "relink": self.relink,
+            "relink_families": list(self.relink_families),
         }
 
 
@@ -105,6 +115,7 @@ def reindex_workspace(
         stats.repos_scanned = len(selected)
         stats.files_added = sum(len(list_indexable_files(repo, config.ignore)) for repo in selected)
         stats.duration_ms = int((time.perf_counter() - started) * 1000)
+        stats.relink = "full"
         store.update_counts(_scan_meta(config, stats))
         graph = _ingest_configured_scip(store, config, selected, graph)
         return ScanOutcome(graph=graph, store=store, stats=stats)
@@ -122,12 +133,15 @@ def reindex_workspace(
             _persist_repo_hashes(store, repo, config.ignore, changes=changes)
         stats.repos_scanned = len(selected)
         stats.incremental = not full
+        stats.relink = "full"
         stats.duration_ms = int((time.perf_counter() - started) * 1000)
         store.update_counts(_scan_meta(config, stats))
         graph = _ingest_configured_scip(store, config, selected, graph)
         return ScanOutcome(graph=graph, store=store, stats=stats)
 
     mutated = False
+    before_snapshots = []
+    changed_files: list[tuple[str, str]] = []
     for repo in selected:
         repo_stats = _scan_repo_incremental(
             store,
@@ -141,16 +155,32 @@ def reindex_workspace(
         stats.files_unchanged += repo_stats["unchanged"]
         mutated = mutated or repo_stats["mutated"]
         stats.repos_scanned += 1
+        before_snapshots.extend(repo_stats["before"])
+        changed_files.extend(repo_stats["changed_files"])
 
     if mutated or full:
-        store.delete_linker_edges()
         store.gc_orphan_shared()
         graph = load_graph(store)
-        _strip_linker_edges(graph)
-        link_graph(graph)
-        store.replace_graph(graph, meta=_scan_meta(config, stats))
+        after_snapshots = [
+            snapshot_graph_file(graph, repo_name, path) for repo_name, path in changed_files
+        ]
+        plan = build_relink_plan(before_snapshots, after_snapshots)
+        stats.relink_families = sorted(plan.families)
+        if full:
+            store.delete_linker_edges()
+            graph = load_graph(store)
+            _strip_linker_edges(graph)
+            link_graph(graph)
+            store.replace_graph(graph, meta=_scan_meta(config, stats))
+            stats.relink = "full"
+        elif plan.needed:
+            graph, _rewritten = apply_incremental_relink(store, plan)
+            stats.relink = "incremental"
+        else:
+            stats.relink = "skipped"
     else:
         graph = load_graph(store)
+        stats.relink = "skipped"
 
     stats.duration_ms = int((time.perf_counter() - started) * 1000)
     store.update_counts(_scan_meta(config, stats))
@@ -186,6 +216,12 @@ def _scan_repo_incremental(
         full=full or not previous,
     )
     mutated = bool(changes.added or changes.modified or changes.deleted or full or not previous)
+    changed_paths = sorted(set(changes.added + changes.modified + changes.deleted))
+    if full or not previous:
+        changed_paths = sorted(
+            {relative for _path, relative in list_indexable_files(repo, ignore)} | set(previous)
+        )
+    before = [snapshot_file_boundaries(store, repo.name, path) for path in changed_paths]
     if full or not previous:
         store.delete_repo_owned(repo.name)
         graph = Graph()
@@ -227,6 +263,8 @@ def _scan_repo_incremental(
         "deleted": deleted,
         "unchanged": unchanged,
         "mutated": mutated,
+        "before": before,
+        "changed_files": [(repo.name, path) for path in changed_paths],
     }
 
 
