@@ -44,4 +44,5 @@ jobs:
           token-budget: "4000"
           max-items: "25"
           comment-mode: update
+          # diagram: "true"
           # fail-on: high

@@ -38,6 +38,10 @@ inputs:
     description: Maximum boundary and repository items to list before an N-more note.
     required: false
     default: "25"
+  diagram:
+    description: Include a Mermaid flowchart of the affected subgraph in the comment. Default off so comments stay compact and within GitHub size limits.
+    required: false
+    default: "false"
   fail-on:
     description: Optional risk threshold that fails the job after commenting (high, medium, or low).
     required: false
@@ -111,6 +115,7 @@ runs:
         INPUT_GRAPH: ${{ inputs.graph }}
         INPUT_TOKEN_BUDGET: ${{ inputs.token-budget }}
         INPUT_MAX_ITEMS: ${{ inputs.max-items }}
+        INPUT_DIAGRAM: ${{ inputs.diagram }}
         INPUT_FAIL_ON: ${{ inputs.fail-on }}
         INPUT_COMMENT_MODE: ${{ inputs.comment-mode }}
         INPUT_COMMENT: ${{ inputs.comment }}

@@ -9,6 +9,12 @@ from typing import Any
 import typer
 
 from crossgraph.config import default_config_yaml, load_config
+from crossgraph.diagram import (
+    export_blast,
+    export_impact,
+    normalize_export_format,
+    render_export_text,
+)
 from crossgraph.extract.treesitter import grammar_status
 from crossgraph.mcp_server import run_server
 from crossgraph.query import QueryService
@@ -26,6 +32,21 @@ def _print(data: Any, *, as_json: bool) -> None:
         typer.echo(json.dumps(data, indent=2, default=str))
         return
     typer.echo(json.dumps(data, indent=2, default=str))
+
+
+def _emit_text(text: str, output: Path | None) -> None:
+    if output is not None:
+        output.write_text(text if text.endswith("\n") else text + "\n", encoding="utf-8")
+        typer.echo(f"Wrote {output}")
+        return
+    typer.echo(text, nl=not text.endswith("\n"))
+
+
+def _export_format(value: str) -> str:
+    try:
+        return normalize_export_format(value)
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc)) from exc
 
 
 def _load_queries(
@@ -156,6 +177,14 @@ def search(
 def impact(
     target: str = typer.Argument(..., help="Symbol, endpoint, table, topic, or queue."),
     depth: int = typer.Option(5, "--depth", help="Traversal depth."),
+    fmt: str = typer.Option("json", "--format", help="Output format: json, mermaid, or html."),
+    output: Path | None = typer.Option(None, "--output", "-o", help="Write the result to this file."),
+    max_items: int = typer.Option(25, "--max-items", help="Maximum diagram nodes before truncation."),
+    token_budget: int | None = typer.Option(
+        None,
+        "--token-budget",
+        help="Approximate token budget for mermaid/html diagrams.",
+    ),
     db_url: str | None = typer.Option(None, "--db-url"),
     config: Path | None = typer.Option(None, "--config", "-c"),
     workspace: Path = typer.Option(Path("."), "--workspace", "-w"),
@@ -163,7 +192,22 @@ def impact(
 ) -> None:
     """Compute cross-repo blast radius for a graph node."""
     service = _load_queries(db_url, config, workspace.resolve(), readonly=readonly)
-    _print(service.blast_radius(target, depth=depth), as_json=True)
+    payload = service.blast_radius(target, depth=depth)
+    export_fmt = _export_format(fmt)
+    if export_fmt == "json":
+        if output is not None:
+            _emit_text(json.dumps(payload, indent=2, default=str), output)
+            return
+        _print(payload, as_json=True)
+        return
+    exported = export_blast(
+        payload,
+        fmt=export_fmt,
+        max_items=max_items,
+        token_budget=token_budget,
+        include_evidence=True,
+    )
+    _emit_text(render_export_text(exported, export_fmt), output)
 
 
 @app.command("impact-diff")
@@ -177,6 +221,14 @@ def impact_diff(
     ),
     git_ref: str | None = typer.Option(None, "--git-ref", help="Git range such as HEAD~1..HEAD or main..HEAD."),
     max_depth: int = typer.Option(3, "--max-depth", help="Transitive blast-radius depth."),
+    fmt: str = typer.Option("json", "--format", help="Output format: json, mermaid, or html."),
+    output: Path | None = typer.Option(None, "--output", "-o", help="Write the result to this file."),
+    max_items: int = typer.Option(25, "--max-items", help="Maximum diagram nodes before truncation."),
+    token_budget: int | None = typer.Option(
+        None,
+        "--token-budget",
+        help="Approximate token budget for mermaid/html diagrams.",
+    ),
     db_url: str | None = typer.Option(None, "--db-url"),
     config: Path | None = typer.Option(None, "--config", "-c"),
     workspace: Path = typer.Option(Path("."), "--workspace", "-w"),
@@ -189,16 +241,29 @@ def impact_diff(
         candidate = Path(diff)
         if candidate.exists() and candidate.is_file():
             diff_text = candidate.read_text(encoding="utf-8")
-    _print(
-        service.impact_of_diff(
-            repo,
-            diff=diff_text,
-            changed_files=changed_file,
-            git_ref=git_ref,
-            max_depth=max_depth,
-        ),
-        as_json=True,
+    payload = service.impact_of_diff(
+        repo,
+        diff=diff_text,
+        changed_files=changed_file,
+        git_ref=git_ref,
+        max_depth=max_depth,
     )
+    export_fmt = _export_format(fmt)
+    if export_fmt == "json":
+        if output is not None:
+            _emit_text(json.dumps(payload, indent=2, default=str), output)
+            return
+        _print(payload, as_json=True)
+        return
+    exported = export_impact(
+        service.store,
+        payload,
+        fmt=export_fmt,
+        max_items=max_items,
+        token_budget=token_budget,
+        include_evidence=True,
+    )
+    _emit_text(render_export_text(exported, export_fmt), output)
 
 
 @app.command()

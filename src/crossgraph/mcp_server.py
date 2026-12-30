@@ -15,6 +15,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 
 from crossgraph.config import CrossGraphConfig, load_config
+from crossgraph.diagram import export_blast, export_impact, normalize_export_format
 from crossgraph.query import QueryService
 from crossgraph.query.compact import (
     format_blast_radius,
@@ -41,6 +42,8 @@ mcp = FastMCP(
         "Avro / JSON Schema / XSD contracts, Redis keys, MongoDB collections, "
         "Elasticsearch indices, S3 buckets, and optional SCIP compiler symbols. "
         "For agent workflows, prefer impact_of_diff, find_orphan_boundaries, and explain_flow. "
+        "Pass format=mermaid or format=html on blast_radius or impact_of_diff, or call "
+        "export_diagram, to get a repository-grouped flowchart of the affected subgraph. "
         "Tool results are compact and token-budgeted (default 4000). Pass token_budget to raise "
         "or lower the limit. When truncated is true, omitted counts and hint say how to get more. "
         "Cross-repo edges include confidence, matching rule, and summarized evidence; "
@@ -422,10 +425,25 @@ def blast_radius(
     depth: int = 5,
     token_budget: int | None = None,
     include_evidence: bool = False,
+    format: str = "json",
+    max_items: int = 25,
 ) -> dict[str, Any]:
-    """Compute the cross-repo blast radius of a symbol, endpoint, table, topic, subject, queue, gRPC method, GraphQL operation, BPMN process, DMN decision, infra service, artifact, SOAP operation, schema type, Redis key, MongoDB collection, Elasticsearch index, S3 bucket, or SCIP symbol."""
-    return format_blast_radius(
-        get_queries().blast_radius(name_or_id, depth=depth),
+    """Compute the cross-repo blast radius of a symbol, endpoint, table, topic, subject, queue, gRPC method, GraphQL operation, BPMN process, DMN decision, infra service, artifact, SOAP operation, schema type, Redis key, MongoDB collection, Elasticsearch index, S3 bucket, or SCIP symbol. Pass format=mermaid or format=html to export the affected subgraph as a diagram."""
+    try:
+        export_fmt = normalize_export_format(format)
+    except ValueError as exc:
+        return {"error": str(exc)}
+    payload = get_queries().blast_radius(name_or_id, depth=depth)
+    if export_fmt == "json":
+        return format_blast_radius(
+            payload,
+            token_budget=token_budget,
+            include_evidence=include_evidence,
+        )
+    return export_blast(
+        payload,
+        fmt=export_fmt,
+        max_items=max_items,
         token_budget=token_budget,
         include_evidence=include_evidence,
     )
@@ -439,17 +457,80 @@ def impact_of_diff(
     git_ref: str | None = None,
     max_depth: int = 3,
     token_budget: int | None = None,
+    format: str = "json",
+    max_items: int = 25,
+    include_evidence: bool = False,
 ) -> dict[str, Any]:
-    """Compute the cross-repo blast radius of a git diff, changed file list, or git ref."""
-    return format_impact(
-        get_queries().impact_of_diff(
+    """Compute the cross-repo blast radius of a git diff, changed file list, or git ref. Pass format=mermaid or format=html to export the affected subgraph as a diagram."""
+    try:
+        export_fmt = normalize_export_format(format)
+    except ValueError as exc:
+        return {"error": str(exc)}
+    queries = get_queries()
+    payload = queries.impact_of_diff(
+        repo,
+        diff=diff,
+        changed_files=changed_files,
+        git_ref=git_ref,
+        max_depth=max_depth,
+    )
+    if export_fmt == "json":
+        return format_impact(payload, token_budget=token_budget)
+    return export_impact(
+        queries.store,
+        payload,
+        fmt=export_fmt,
+        max_items=max_items,
+        token_budget=token_budget,
+        include_evidence=include_evidence,
+    )
+
+
+@mcp.tool
+def export_diagram(
+    name_or_id: str | None = None,
+    repo: str | None = None,
+    diff: str | None = None,
+    changed_files: list[str] | None = None,
+    git_ref: str | None = None,
+    depth: int = 5,
+    max_depth: int = 3,
+    format: str = "mermaid",
+    max_items: int = 25,
+    token_budget: int | None = None,
+    include_evidence: bool = False,
+) -> dict[str, Any]:
+    """Export a blast-radius subgraph around a node, or an impact-diff subgraph, as Mermaid text or HTML."""
+    try:
+        export_fmt = normalize_export_format(format, default="mermaid")
+    except ValueError as exc:
+        return {"error": str(exc)}
+    if export_fmt == "json":
+        return {"error": "export_diagram format must be mermaid or html"}
+    queries = get_queries()
+    if name_or_id:
+        return export_blast(
+            queries.blast_radius(name_or_id, depth=depth),
+            fmt=export_fmt,
+            max_items=max_items,
+            token_budget=token_budget,
+            include_evidence=include_evidence,
+        )
+    if not repo:
+        return {"error": "Provide name_or_id for a node subgraph, or repo plus diff, changed_files, or git_ref"}
+    return export_impact(
+        queries.store,
+        queries.impact_of_diff(
             repo,
             diff=diff,
             changed_files=changed_files,
             git_ref=git_ref,
             max_depth=max_depth,
         ),
+        fmt=export_fmt,
+        max_items=max_items,
         token_budget=token_budget,
+        include_evidence=include_evidence,
     )
 
 
