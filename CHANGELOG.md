@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## [0.6.0](https://github.com/naxx-cz/crossgraph/compare/v0.5.0...v0.6.0) (2026-12-30)
+
+
+### Features
+
+* add read-only JSON API for graph browsing ([#38](https://github.com/naxx-cz/crossgraph/issues/38)) ([0b16231](https://github.com/naxx-cz/crossgraph/commit/0b16231076ddc9a8a05dad610bb80700b26e56fa))
+* add read-only web UI for repos and dependency graph ([#40](https://github.com/naxx-cz/crossgraph/issues/40)) ([92551ab](https://github.com/naxx-cz/crossgraph/commit/92551aba316461edb4fb22c0dcaa13611d226324))
+
 ## [0.5.0](https://github.com/naxx-cz/crossgraph/compare/v0.4.1...v0.5.0) (2026-12-30)
 
 
