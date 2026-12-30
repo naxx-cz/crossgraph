@@ -4,6 +4,14 @@
 
 This repository squash-merges pull requests. The pull request title becomes the commit on `main`, and release-please uses that commit to decide the next version and to write `CHANGELOG.md`.
 
+GitHub's current squash default is `COMMIT_OR_PR_TITLE`: a pull request with one commit lands that commit's subject on `main`. Keep the branch commit subject identical to the Conventional Commit pull request title. If a squash commit on `main` is not parseable, add a release-please override to the merged pull request body:
+
+```
+BEGIN_COMMIT_OVERRIDE
+feat: short description of the change
+END_COMMIT_OVERRIDE
+```
+
 Use a [Conventional Commits](https://www.conventionalcommits.org/) title:
 
 | Title | Next version |
