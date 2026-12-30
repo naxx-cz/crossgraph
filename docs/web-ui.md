@@ -27,7 +27,7 @@ The screenshot above is the fixture workspace `tests/fixtures/multi-repo` after 
 - **Repositories**: configured name and path, last scan SHA and time, file / symbol / node / edge counts, detected languages and frameworks, and boundary kinds.
 - **Dependency graph**: a repository-level graph built from boundary edges (HTTP, Kafka, SQL, RabbitMQ, artifacts, Kubernetes, and the other indexed kinds). Pan and zoom with Cytoscape. Click a repository to drill down to its endpoints, topics, tables, and cross-repo links.
 - **Search and node detail**: incoming and outgoing edges with confidence, matching rule, and evidence.
-- **Blast radius**: for the selected node, the UI reuses the existing HTML blast-radius renderer.
+- **Blast radius**: for the selected node, the UI lists affected repositories and cross-repo edges, shows the Mermaid source from the existing exporter, and links to the HTML export.
 
 The pages call the read-only JSON API documented in [http-api.md](http-api.md).
 
