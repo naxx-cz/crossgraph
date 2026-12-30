@@ -35,6 +35,12 @@ spec:
             - configMapRef:
                 name: crossgraph-config
           env:
+            - name: CROSSGRAPH_API_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: crossgraph-secret
+                  key: CROSSGRAPH_API_TOKEN
+                  optional: true
             - name: CROSSGRAPH_WEBHOOK_SECRET
               valueFrom:
                 secretKeyRef:

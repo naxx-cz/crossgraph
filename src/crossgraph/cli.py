@@ -22,6 +22,7 @@ from crossgraph.diagram import (
     render_export_text,
 )
 from crossgraph.extract.treesitter import grammar_status
+from crossgraph.http_auth import HttpAuthError
 from crossgraph.mcp_server import run_server
 from crossgraph.query import QueryService
 from crossgraph.store import open_store
@@ -355,19 +356,32 @@ def serve(
         "--readonly",
         help="Open SQLite with immutable=1 for snapshot distribution.",
     ),
+    allow_unauthenticated: bool = typer.Option(
+        False,
+        "--allow-unauthenticated",
+        help=(
+            "Allow HTTP transports to bind a non-loopback host without CROSSGRAPH_API_TOKEN. "
+            "Ignored for stdio."
+        ),
+    ),
 ) -> None:
     """Start the CrossGraph MCP server."""
     loaded = _load_config(config, workspace.resolve())
-    run_server(
-        db_url=loaded.resolved_db_url(db_url, readonly=readonly),
-        transport=transport,
-        host=host,
-        port=port,
-        readonly=readonly,
-        config=loaded,
-        config_path=config,
-        workspace=workspace.resolve(),
-    )
+    try:
+        run_server(
+            db_url=loaded.resolved_db_url(db_url, readonly=readonly),
+            transport=transport,
+            host=host,
+            port=port,
+            readonly=readonly,
+            config=loaded,
+            config_path=config,
+            workspace=workspace.resolve(),
+            allow_unauthenticated=allow_unauthenticated,
+        )
+    except HttpAuthError as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(code=1) from None
 
 
 def main() -> None:

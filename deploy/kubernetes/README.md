@@ -19,7 +19,7 @@ Health checks:
 | --- | --- |
 | `namespace.yaml` | Optional `crossgraph` namespace |
 | `configmap.yaml` | Runtime env plus a multi-repo `crossgraph.yaml` |
-| `secret.example.yaml` | Placeholders for PostgreSQL, webhook secret, and Git clone credentials |
+| `secret.example.yaml` | Placeholders for PostgreSQL, API token, webhook secret, and Git clone credentials |
 | `pvc.yaml` | SQLite/data volume and cloned-repository volume |
 | `deployment.yaml` | Non-root MCP server on port 8080 with `/health` and `/ready` probes |
 | `service.yaml` | ClusterIP Service on port 8080 |
@@ -76,7 +76,8 @@ CrossGraph does not clone repositories. Use an init container, Job, or GitOps sy
 
 - **Image**: change `spec.template.spec.containers[0].image` in `deployment.yaml`.
 - **PostgreSQL**: put a SQLAlchemy URL in the Secret as `CROSSGRAPH_DB_URL` (canonical) or `CROSSGRAPH_DATABASE_URL` (alias) and point it at your database Service. The image defaults to SQLite at `/data/graph.db`. `CROSSGRAPH_DB_URL` wins when both variables are set. An environment URL overrides `database.url` in `crossgraph.yaml`.
-- **Webhook auth**: set `CROSSGRAPH_WEBHOOK_SECRET`. `/reindex` then requires `Authorization: Bearer <secret>` or `X-Crossgraph-Token`. GitHub push webhooks must send `X-Hub-Signature-256`. GitLab must send `X-Gitlab-Token`.
+- **API auth**: set `CROSSGRAPH_API_TOKEN` in `crossgraph-secret`. The Deployment binds `0.0.0.0`, so the process refuses to start without a token unless you add `--allow-unauthenticated`. Agents must send `Authorization: Bearer <token>` to `/mcp`. Comma-separated tokens are accepted during rotation.
+- **Webhook auth**: set `CROSSGRAPH_WEBHOOK_SECRET`. `/reindex` then accepts that secret or the API token. GitHub push webhooks must send `X-Hub-Signature-256`. GitLab must send `X-Gitlab-Token`. Missing webhook secrets log a loud warning.
 - **Reindex schedule**: edit `spec.schedule` in `cronjob-reindex.yaml`. The CronJob calls `POST /reindex`. You can instead run `crossgraph scan` in a CronJob that mounts the same volumes.
 - **Read-only snapshot**: add `--readonly` to the Deployment args. `/reindex`, `/import-scip`, and `/webhooks/git` then return 403.
 

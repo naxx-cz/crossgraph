@@ -33,6 +33,20 @@
           "type": "positional",
           "value": "stdio"
         }
+      ],
+      "environmentVariables": [
+        {
+          "name": "CROSSGRAPH_API_TOKEN",
+          "description": "Optional bearer token for Streamable HTTP /mcp. Unused by the default stdio transport.",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
+          "name": "CROSSGRAPH_WEBHOOK_SECRET",
+          "description": "Optional HMAC secret for POST /webhooks/git when serving Streamable HTTP.",
+          "isRequired": false,
+          "isSecret": true
+        }
       ]
     },
     {

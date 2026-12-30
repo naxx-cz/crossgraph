@@ -46,6 +46,8 @@ services:
       CROSSGRAPH_DB_URL: ${CROSSGRAPH_DATABASE_URL:-postgresql+psycopg://crossgraph:crossgraph@postgres:5432/crossgraph}
       CROSSGRAPH_DATABASE_URL: ${CROSSGRAPH_DATABASE_URL:-postgresql+psycopg://crossgraph:crossgraph@postgres:5432/crossgraph}
       CROSSGRAPH_WEBHOOK_SECRET: ${CROSSGRAPH_WEBHOOK_SECRET:-}
+      CROSSGRAPH_API_TOKEN: ${CROSSGRAPH_API_TOKEN:-}
+      CROSSGRAPH_API_TOKENS: ${CROSSGRAPH_API_TOKENS:-}
     volumes:
       # Workspace config. Point repo paths at ./repos/<name> and optional SCIP files at ./scip/<name>.scip.
       - ./crossgraph.yaml:/workspace/crossgraph.yaml:ro
@@ -66,6 +68,9 @@ services:
       - /workspace
       - --config
       - /workspace/crossgraph.yaml
+      # Local Compose publishes 8080 on the host. Remove this flag once
+      # CROSSGRAPH_API_TOKEN is set; non-loopback binds otherwise refuse to start.
+      - --allow-unauthenticated
     healthcheck:
       test:
         [

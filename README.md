@@ -47,7 +47,7 @@ docker compose exec crossgraph crossgraph scan --workspace /workspace --config /
 curl -sS http://127.0.0.1:8080/health
 ```
 
-MCP endpoint: `http://localhost:8080/mcp`. Details: [docs/docker-and-kubernetes.md](docs/docker-and-kubernetes.md).
+MCP endpoint: `http://localhost:8080/mcp`. Set `CROSSGRAPH_API_TOKEN` before exposing HTTP beyond loopback. Details: [docs/docker-and-kubernetes.md](docs/docker-and-kubernetes.md).
 
 ## Example output
 
@@ -309,8 +309,11 @@ Client configs for Cursor, Claude, and Kubernetes harnesses: [docs/mcp-clients.m
 Streamable HTTP also serves `GET /health`, `GET /ready`, `POST /reindex`, `POST /import-scip`, and `POST /webhooks/git`.
 
 ```bash
+export CROSSGRAPH_API_TOKEN=replace-me
 uv run crossgraph serve --transport http --host 0.0.0.0 --port 8080
 ```
+
+`/mcp` then requires `Authorization: Bearer replace-me`. Loopback binds can omit the token. A non-loopback bind without a token refuses to start unless you pass `--allow-unauthenticated`. stdio MCP is unchanged.
 
 CLI default port remains `8000`. Docker, Compose, and `deploy/kubernetes/` use `8080`.
 

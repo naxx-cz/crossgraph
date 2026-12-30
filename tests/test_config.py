@@ -76,6 +76,19 @@ def test_ignore_must_be_a_list_of_strings(tmp_path: Path) -> None:
         parse_config({"ignore": "generated"}, workspace=tmp_path)
 
 
+def test_auth_tokens_from_config(tmp_path: Path) -> None:
+    config = parse_config(
+        {"auth": {"api_token": "alpha", "api_tokens": ["beta"]}},
+        workspace=tmp_path,
+    )
+    assert config.api_tokens == ["alpha", "beta"]
+
+
+def test_auth_must_be_a_mapping(tmp_path: Path) -> None:
+    with pytest.raises(ConfigError, match="`auth` must be a mapping"):
+        parse_config({"auth": "secret"}, workspace=tmp_path)
+
+
 def test_empty_config_file_discovers_repos(tmp_path: Path) -> None:
     repo = tmp_path / "orders"
     repo.mkdir()

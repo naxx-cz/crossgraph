@@ -244,10 +244,11 @@ uv run crossgraph serve --transport stdio
 Streamable HTTP:
 
 ```bash
+export CROSSGRAPH_API_TOKEN=replace-me
 uv run crossgraph serve --transport http --host 0.0.0.0 --port 8080
 ```
 
-`--transport` accepts `stdio`, `http`, `streamable-http`, `streamable_http`, and `sse`. The MCP endpoint is `/mcp`. Client configuration lives in [mcp-clients.md](mcp-clients.md).
+`--transport` accepts `stdio`, `http`, `streamable-http`, `streamable_http`, and `sse`. The MCP endpoint is `/mcp`. Binding a non-loopback host without `CROSSGRAPH_API_TOKEN` fails unless you pass `--allow-unauthenticated`. stdio mode is unchanged. Client configuration lives in [mcp-clients.md](mcp-clients.md).
 
 ## Next steps
 

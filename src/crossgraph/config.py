@@ -55,6 +55,7 @@ class CrossGraphConfig:
     repos: list[RepoConfig] = field(default_factory=list)
     db_url: str | None = None
     ignore: list[str] = field(default_factory=list)
+    api_tokens: list[str] = field(default_factory=list)
 
     def resolved_db_url(self, override: str | None = None, *, readonly: bool = False) -> str:
         raw = override or env_database_url() or self.db_url
@@ -131,6 +132,7 @@ def parse_config(
         repos = discover_repos(workspace)
     db_url = _parse_db_url(data, location=location)
     ignore = _parse_ignore(data.get("ignore"), location=location)
+    api_tokens = _parse_api_tokens(data.get("auth"), location=location)
     name = data.get("name")
     if name is not None and not isinstance(name, str):
         raise ConfigError(
@@ -142,6 +144,7 @@ def parse_config(
         repos=repos,
         db_url=db_url,
         ignore=ignore,
+        api_tokens=api_tokens,
     )
 
 
@@ -278,6 +281,39 @@ def _parse_db_url(data: dict[str, Any], *, location: str) -> str | None:
         )
     chosen = db_url or nested
     return str(chosen) if chosen else None
+
+
+def _parse_api_tokens(raw: Any, *, location: str) -> list[str]:
+    if raw is None:
+        return []
+    if not isinstance(raw, dict):
+        raise ConfigError(
+            f"{location}: `auth` must be a mapping with optional `api_token` or `api_tokens`, "
+            f"not {_type_name(raw)}."
+        )
+    tokens: list[str] = []
+    single = raw.get("api_token")
+    if single is not None:
+        if not isinstance(single, str) or not single.strip():
+            raise ConfigError(f"{location}: `auth.api_token` must be a non-empty string.")
+        tokens.append(single.strip())
+    multiple = raw.get("api_tokens")
+    if multiple is None:
+        return tokens
+    if isinstance(multiple, str):
+        tokens.extend(part.strip() for part in multiple.split(",") if part.strip())
+        return tokens
+    if not isinstance(multiple, list):
+        raise ConfigError(
+            f"{location}: `auth.api_tokens` must be a list of strings, not {_type_name(multiple)}."
+        )
+    for index, item in enumerate(multiple):
+        if not isinstance(item, str) or not item.strip():
+            raise ConfigError(
+                f"{location}: auth.api_tokens[{index}] must be a non-empty string."
+            )
+        tokens.append(item.strip())
+    return tokens
 
 
 def _parse_ignore(raw: Any, *, location: str) -> list[str]:
