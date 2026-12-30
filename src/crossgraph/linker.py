@@ -15,6 +15,7 @@ from crossgraph.models import Edge, EdgeKind, Graph, Node, NodeKind, SymbolKind
 
 def link_graph(graph: Graph) -> Graph:
     _resolve_inherits(graph)
+    _link_sql_tables(graph)
     _link_http(graph)
     _link_openapi(graph)
     _link_rabbitmq(graph)
@@ -27,6 +28,32 @@ def link_graph(graph: Graph) -> Graph:
     _link_scip(graph)
     annotate_graph(graph)
     return graph
+
+
+def _link_sql_tables(graph: Graph) -> None:
+    """Merge schema-qualified tables with the matching unqualified table.
+
+    Migrations often emit ``public.payments`` while services query ``payments``.
+    Those names currently become distinct nodes, so a new migration is invisible
+    to blast radius. Merge only when the simple name is unambiguous.
+    """
+    tables = [node for node in graph.nodes.values() if node.kind == NodeKind.DB_TABLE]
+    by_simple: dict[str, list[Node]] = defaultdict(list)
+    for node in tables:
+        simple = (node.qualified_name or node.name).split(".")[-1]
+        if simple:
+            by_simple[simple].append(node)
+    for group in by_simple.values():
+        unqualified = [
+            node for node in group if "." not in (node.qualified_name or node.name)
+        ]
+        qualified = [node for node in group if "." in (node.qualified_name or node.name)]
+        if len(unqualified) != 1 or len(qualified) != 1:
+            continue
+        canonical = unqualified[0]
+        incoming = qualified[0]
+        canonical.extra = {**incoming.extra, **canonical.extra}
+        _rewrite_node(graph, incoming, canonical)
 
 
 def _resolve_inherits(graph: Graph) -> None:

@@ -1,0 +1,8 @@
+name: sql-migration-link
+repos:
+  - name: schema
+    path: ./schema
+  - name: billing
+    path: ./billing
+database:
+  url: sqlite:///./.crossgraph/graph.db
