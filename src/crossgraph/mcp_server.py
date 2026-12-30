@@ -590,13 +590,22 @@ def run_server(
     config_path: Path | None = None,
     workspace: Path | None = None,
     allow_unauthenticated: bool = False,
+    ui_enabled: bool = True,
 ) -> None:
+    from crossgraph.ui.views import configure_ui, resolve_ui_enabled
+
     configure_runtime(
         db_url=db_url,
         readonly=readonly,
         config=config,
         config_path=config_path,
         workspace=workspace,
+    )
+    configure_ui(
+        resolve_ui_enabled(
+            cli_no_ui=not ui_enabled,
+            config_enabled=config.ui_enabled if config is not None else None,
+        )
     )
     normalized = transport.lower()
     if normalized in {"http", "streamable-http", "streamable_http", "sse"}:
@@ -617,5 +626,7 @@ def run_server(
 
 
 from crossgraph.http_api import register_http_api  # noqa: E402
+from crossgraph.ui.views import register_http_ui  # noqa: E402
 
 register_http_api(mcp)
+register_http_ui(mcp)

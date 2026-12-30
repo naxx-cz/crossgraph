@@ -11,15 +11,17 @@ from collections.abc import Iterable, Sequence
 
 from starlette.middleware import Middleware
 from starlette.requests import Request
-from starlette.responses import JSONResponse
+from starlette.responses import JSONResponse, RedirectResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 LOGGER = logging.getLogger("crossgraph.http_auth")
 
-PUBLIC_PATHS = frozenset({"/health", "/ready"})
+PUBLIC_PATHS = frozenset({"/health", "/ready", "/ui/login", "/favicon.ico"})
+PUBLIC_PREFIXES = ("/ui/static/",)
 WEBHOOK_PATHS = frozenset({"/webhooks/git"})
 OPERATOR_PATHS = frozenset({"/reindex", "/import-scip"})
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1", "[::1]"})
+COOKIE_NAME = "crossgraph_token"
 
 _CONFIG_TOKENS: tuple[str, ...] = ()
 
@@ -87,6 +89,10 @@ def extract_operator_token(request: Request) -> str:
     return header_token.strip() or extract_bearer(request)
 
 
+def extract_cookie_token(request: Request) -> str:
+    return (request.cookies.get(COOKIE_NAME) or "").strip()
+
+
 def is_loopback_host(host: str) -> bool:
     value = host.strip().lower()
     if value in LOOPBACK_HOSTS:
@@ -100,6 +106,8 @@ def is_loopback_host(host: str) -> bool:
 def path_requires_api_token(path: str) -> bool:
     normalized = path.rstrip("/") or "/"
     if normalized in PUBLIC_PATHS or path in PUBLIC_PATHS:
+        return False
+    if any(path.startswith(prefix) or normalized.startswith(prefix.rstrip("/")) for prefix in PUBLIC_PREFIXES):
         return False
     return not (normalized in WEBHOOK_PATHS or path in WEBHOOK_PATHS)
 
@@ -116,7 +124,7 @@ def check_api_token(request: Request, tokens: Sequence[str] | None = None) -> JS
     expected = list(tokens) if tokens is not None else configured_api_tokens()
     if not expected:
         return None
-    provided = extract_bearer(request) or extract_operator_token(request)
+    provided = extract_bearer(request) or extract_operator_token(request) or extract_cookie_token(request)
     if not provided or not token_matches(provided, expected):
         return unauthorized_response()
     return None
@@ -148,6 +156,10 @@ class ApiTokenMiddleware:
                 if secret and provided and token_matches(provided, [secret]):
                     error = None
             if error is not None:
+                if _wants_ui_login(path):
+                    redirect = RedirectResponse("/ui/login", status_code=303)
+                    await redirect(scope, receive, send)
+                    return
                 await error(scope, receive, send)
                 return
         await self.app(scope, receive, send)
@@ -196,6 +208,11 @@ def prepare_http_auth(
         "bind to 127.0.0.1, or pass --allow-unauthenticated if this listener is already "
         "protected by a private network or authenticating proxy."
     )
+
+
+def _wants_ui_login(path: str) -> bool:
+    normalized = path.rstrip("/") or "/"
+    return normalized == "/ui" or path.startswith("/ui/")
 
 
 def _normalize_tokens(tokens: Iterable[str]) -> list[str]:

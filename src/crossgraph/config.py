@@ -56,6 +56,7 @@ class CrossGraphConfig:
     db_url: str | None = None
     ignore: list[str] = field(default_factory=list)
     api_tokens: list[str] = field(default_factory=list)
+    ui_enabled: bool = True
 
     def resolved_db_url(self, override: str | None = None, *, readonly: bool = False) -> str:
         raw = override or env_database_url() or self.db_url
@@ -133,6 +134,7 @@ def parse_config(
     db_url = _parse_db_url(data, location=location)
     ignore = _parse_ignore(data.get("ignore"), location=location)
     api_tokens = _parse_api_tokens(data.get("auth"), location=location)
+    ui_enabled = _parse_ui_enabled(data.get("ui"), location=location)
     name = data.get("name")
     if name is not None and not isinstance(name, str):
         raise ConfigError(
@@ -145,6 +147,7 @@ def parse_config(
         db_url=db_url,
         ignore=ignore,
         api_tokens=api_tokens,
+        ui_enabled=ui_enabled,
     )
 
 
@@ -314,6 +317,23 @@ def _parse_api_tokens(raw: Any, *, location: str) -> list[str]:
             )
         tokens.append(item.strip())
     return tokens
+
+
+def _parse_ui_enabled(raw: Any, *, location: str) -> bool:
+    if raw is None:
+        return True
+    if isinstance(raw, bool):
+        return raw
+    if not isinstance(raw, dict):
+        raise ConfigError(
+            f"{location}: `ui` must be a mapping with optional `enabled`, not {_type_name(raw)}."
+        )
+    enabled = raw.get("enabled")
+    if enabled is None:
+        return True
+    if not isinstance(enabled, bool):
+        raise ConfigError(f"{location}: `ui.enabled` must be a boolean, not {_type_name(enabled)}.")
+    return enabled
 
 
 def _parse_ignore(raw: Any, *, location: str) -> list[str]:

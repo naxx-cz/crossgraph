@@ -77,6 +77,9 @@ def test_ignore_must_be_a_list_of_strings(tmp_path: Path) -> None:
 
 
 def test_auth_tokens_from_config(tmp_path: Path) -> None:
+    disabled = parse_config({"ui": {"enabled": False}}, workspace=tmp_path)
+    assert disabled.ui_enabled is False
+
     config = parse_config(
         {"auth": {"api_token": "alpha", "api_tokens": ["beta"]}},
         workspace=tmp_path,

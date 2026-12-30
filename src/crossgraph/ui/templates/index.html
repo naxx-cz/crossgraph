@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CrossGraph UI</title>
+  <link rel="icon" href="/ui/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/ui/static/ui.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">CG</span>
+      <div>
+        <strong>CrossGraph</strong>
+        <span class="muted" id="workspace-name">{{ workspace_name }}</span>
+      </div>
+    </div>
+    <form class="search" id="search-form" role="search">
+      <label class="sr-only" for="search-input">Search nodes</label>
+      <input id="search-input" name="q" type="search" placeholder="Search symbols, endpoints, topics…" autocomplete="off">
+      <button type="submit">Search</button>
+    </form>
+    <nav class="top-actions">
+      <a href="/api" class="text-link">JSON API</a>
+      {% if auth_required %}
+      <form method="post" action="/ui/logout">
+        <button type="submit" class="ghost">Sign out</button>
+      </form>
+      {% endif %}
+    </nav>
+  </header>
+
+  <main class="layout">
+    <section class="panel repos-panel">
+      <div class="panel-head">
+        <h1>Repositories</h1>
+        <button type="button" class="ghost" id="show-repo-graph">Repo graph</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Repository</th>
+              <th>Last scan</th>
+              <th>Counts</th>
+              <th>Technologies</th>
+              <th>Boundaries</th>
+            </tr>
+          </thead>
+          <tbody id="repos-body">
+            <tr><td colspan="5" class="muted">Loading repositories…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel graph-panel">
+      <div class="panel-head">
+        <div>
+          <h2 id="graph-title">Dependency graph</h2>
+          <p class="muted" id="graph-subtitle">Repository links from HTTP, Kafka, SQL, RabbitMQ, artifacts, and other boundary edges.</p>
+        </div>
+        <div class="graph-tools">
+          <button type="button" class="ghost" id="fit-graph">Fit</button>
+        </div>
+      </div>
+      <div id="cy" role="img" aria-label="Dependency graph"></div>
+    </section>
+
+    <aside class="panel detail-panel">
+      <div class="panel-head">
+        <h2 id="detail-title">Detail</h2>
+      </div>
+      <div id="search-results" class="stack" hidden></div>
+      <div id="detail-body" class="stack">
+        <p class="muted">Select a repository or search for a node to inspect incoming and outgoing edges.</p>
+      </div>
+      <div id="blast-body" class="stack" hidden></div>
+    </aside>
+  </main>
+
+  <script src="/ui/static/cytoscape.min.js"></script>
+  <script src="/ui/static/ui.js"></script>
+</body>
+</html>

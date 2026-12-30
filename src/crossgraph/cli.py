@@ -364,6 +364,11 @@ def serve(
             "Ignored for stdio."
         ),
     ),
+    no_ui: bool = typer.Option(
+        False,
+        "--no-ui",
+        help="Disable the read-only web UI at /ui. JSON API routes stay available.",
+    ),
 ) -> None:
     """Start the CrossGraph MCP server."""
     loaded = _load_config(config, workspace.resolve())
@@ -378,6 +383,7 @@ def serve(
             config_path=config,
             workspace=workspace.resolve(),
             allow_unauthenticated=allow_unauthenticated,
+            ui_enabled=not no_ui,
         )
     except HttpAuthError as exc:
         typer.echo(f"Error: {exc}", err=True)
