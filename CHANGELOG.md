@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## [0.4.0](https://github.com/naxx-cz/crossgraph/compare/v0.3.0...v0.4.0) (2026-12-30)
+
+
+### Features
+
+* export blast-radius and impact-diff subgraphs as Mermaid and HTML ([3ca2fb1](https://github.com/naxx-cz/crossgraph/commit/3ca2fb19667e22a276c954c7f32d240793e7ae20))
+
 ## [0.3.0](https://github.com/naxx-cz/crossgraph/compare/v0.2.0...v0.3.0) (2026-12-30)
 
 
