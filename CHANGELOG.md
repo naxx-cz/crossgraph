@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## [0.3.0](https://github.com/naxx-cz/crossgraph/compare/v0.2.0...v0.3.0) (2026-12-30)
+
+
+### Features
+
+* add GitHub Action for PR blast radius comments ([#24](https://github.com/naxx-cz/crossgraph/issues/24)) ([5f7322c](https://github.com/naxx-cz/crossgraph/commit/5f7322c865a54db9434797e29229247e88cee4b6))
+
 ## 0.2.0 - 2026-12-29
 
 ### Added
