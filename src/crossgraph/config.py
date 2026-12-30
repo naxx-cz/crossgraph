@@ -37,6 +37,10 @@ IGNORE_DIR_NAMES = frozenset(
 )
 
 
+class ConfigError(ValueError):
+    """Raised when crossgraph.yaml is missing, unreadable, or invalid."""
+
+
 @dataclass(slots=True)
 class RepoConfig:
     name: str
@@ -98,44 +102,206 @@ def load_config(
     workspace: Path | None = None,
 ) -> CrossGraphConfig:
     workspace = (workspace or Path.cwd()).resolve()
-    path = config_path or find_config(workspace)
+    path = Path(config_path) if config_path is not None else find_config(workspace)
     if path is None:
         return CrossGraphConfig(
             name=workspace.name,
             workspace=workspace,
             repos=discover_repos(workspace),
         )
-    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    return parse_config(data, workspace=path.parent.resolve())
+    path = path.expanduser()
+    data = _read_config_mapping(path)
+    return parse_config(data, workspace=path.parent.resolve(), source=path)
 
 
-def parse_config(data: dict[str, Any], workspace: Path) -> CrossGraphConfig:
-    repos: list[RepoConfig] = []
-    for item in data.get("repos") or []:
-        if isinstance(item, str):
-            repo_path = (workspace / item).resolve()
-            repos.append(RepoConfig(name=repo_path.name, path=repo_path))
-            continue
-        name = str(item.get("name") or Path(str(item.get("path", "."))).name)
-        repo_path = (workspace / str(item.get("path", name))).resolve()
-        scip_index = _optional_path(workspace, item.get("scip_index"))
-        repos.append(RepoConfig(name=name, path=repo_path, scip_index=scip_index))
+def parse_config(
+    data: dict[str, Any],
+    workspace: Path,
+    *,
+    source: Path | None = None,
+) -> CrossGraphConfig:
+    location = _config_location(source)
+    if not isinstance(data, dict):
+        raise ConfigError(
+            f"{location} must be a YAML mapping (key: value), not {_type_name(data)}. "
+            "See docs/configuration.md for the crossgraph.yaml schema."
+        )
+    repos = _parse_repos(data.get("repos"), workspace=workspace, location=location)
     if not repos:
         repos = discover_repos(workspace)
-    database = data.get("database") or {}
-    db_url = data.get("db_url") or database.get("url")
+    db_url = _parse_db_url(data, location=location)
+    ignore = _parse_ignore(data.get("ignore"), location=location)
+    name = data.get("name")
+    if name is not None and not isinstance(name, str):
+        raise ConfigError(
+            f"{location}: `name` must be a string, not {_type_name(name)}."
+        )
     return CrossGraphConfig(
-        name=str(data.get("name") or workspace.name),
+        name=str(name or workspace.name),
         workspace=workspace,
         repos=repos,
-        db_url=str(db_url) if db_url else None,
-        ignore=list(data.get("ignore") or []),
+        db_url=db_url,
+        ignore=ignore,
     )
 
 
-def _optional_path(workspace: Path, value: Any) -> Path | None:
+def _config_location(source: Path | None) -> str:
+    if source is None:
+        return "crossgraph.yaml"
+    return str(source)
+
+
+def _type_name(value: Any) -> str:
+    if value is None:
+        return "null"
+    return type(value).__name__
+
+
+def _read_config_mapping(path: Path) -> dict[str, Any]:
+    if not path.exists():
+        raise ConfigError(
+            f"Configuration file not found: {path}. "
+            "Pass --config with an existing crossgraph.yaml or crossgraph.yml, "
+            "or run `crossgraph init` to create one."
+        )
+    if path.is_dir():
+        raise ConfigError(
+            f"Configuration path is a directory, not a file: {path}. "
+            "Pass --config with the path to crossgraph.yaml."
+        )
+    try:
+        text = path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as exc:
+        raise ConfigError(
+            f"Configuration file {path} is not valid UTF-8 ({exc}). "
+            "Save crossgraph.yaml as UTF-8 and try again."
+        ) from exc
+    except OSError as exc:
+        detail = exc.strerror or str(exc)
+        raise ConfigError(
+            f"Could not read configuration file {path}: {detail}. "
+            "Check that the file exists and is readable."
+        ) from exc
+    try:
+        loaded = yaml.safe_load(text)
+    except yaml.YAMLError as exc:
+        raise ConfigError(
+            f"Invalid YAML in {path}: {_yaml_error_detail(exc)}. "
+            "Fix the YAML syntax, then rerun the command."
+        ) from exc
+    if loaded is None:
+        return {}
+    if not isinstance(loaded, dict):
+        raise ConfigError(
+            f"Configuration file {path} must be a YAML mapping (key: value), "
+            f"not {_type_name(loaded)}. "
+            "See docs/configuration.md for the crossgraph.yaml schema."
+        )
+    return loaded
+
+
+def _yaml_error_detail(exc: yaml.YAMLError) -> str:
+    problem = getattr(exc, "problem", None)
+    mark = getattr(exc, "problem_mark", None)
+    if problem and mark is not None:
+        return f"{problem} at line {mark.line + 1}, column {mark.column + 1}"
+    if problem:
+        return str(problem)
+    first_line = str(exc).strip().splitlines()
+    return first_line[0] if first_line else "could not parse YAML"
+
+
+def _parse_repos(raw: Any, *, workspace: Path, location: str) -> list[RepoConfig]:
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        raise ConfigError(
+            f"{location}: `repos` must be a list of repository paths or mappings, "
+            f"not {_type_name(raw)}."
+        )
+    repos: list[RepoConfig] = []
+    for index, item in enumerate(raw):
+        repos.append(_parse_repo_item(item, index=index, workspace=workspace, location=location))
+    return repos
+
+
+def _parse_repo_item(
+    item: Any,
+    *,
+    index: int,
+    workspace: Path,
+    location: str,
+) -> RepoConfig:
+    prefix = f"{location}: repos[{index}]"
+    if isinstance(item, str):
+        if not item.strip():
+            raise ConfigError(f"{prefix} must be a non-empty repository path.")
+        repo_path = (workspace / item).resolve()
+        return RepoConfig(name=repo_path.name, path=repo_path)
+    if not isinstance(item, dict):
+        raise ConfigError(
+            f"{prefix} must be a string path or a mapping with `name` and `path`, "
+            f"not {_type_name(item)}."
+        )
+    raw_path = item.get("path")
+    raw_name = item.get("name")
+    if raw_path is not None and not isinstance(raw_path, (str, Path)):
+        raise ConfigError(f"{prefix}.path must be a string, not {_type_name(raw_path)}.")
+    if raw_name is not None and not isinstance(raw_name, str):
+        raise ConfigError(f"{prefix}.name must be a string, not {_type_name(raw_name)}.")
+    if raw_path is None and raw_name is None:
+        raise ConfigError(f"{prefix} must include `name` or `path`.")
+    name = str(raw_name or Path(str(raw_path)).name)
+    if not name.strip():
+        raise ConfigError(f"{prefix}.name must be a non-empty string.")
+    repo_path = (workspace / str(raw_path if raw_path is not None else name)).resolve()
+    scip_index = _optional_path(workspace, item.get("scip_index"), location=f"{prefix}.scip_index")
+    return RepoConfig(name=name, path=repo_path, scip_index=scip_index)
+
+
+def _parse_db_url(data: dict[str, Any], *, location: str) -> str | None:
+    database = data.get("database")
+    if database is None:
+        database = {}
+    elif not isinstance(database, dict):
+        raise ConfigError(
+            f"{location}: `database` must be a mapping with an optional `url`, "
+            f"not {_type_name(database)}."
+        )
+    db_url = data.get("db_url")
+    nested = database.get("url")
+    if db_url is not None and not isinstance(db_url, str):
+        raise ConfigError(f"{location}: `db_url` must be a string, not {_type_name(db_url)}.")
+    if nested is not None and not isinstance(nested, str):
+        raise ConfigError(
+            f"{location}: `database.url` must be a string, not {_type_name(nested)}."
+        )
+    chosen = db_url or nested
+    return str(chosen) if chosen else None
+
+
+def _parse_ignore(raw: Any, *, location: str) -> list[str]:
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        raise ConfigError(
+            f"{location}: `ignore` must be a list of directory names, not {_type_name(raw)}."
+        )
+    ignore: list[str] = []
+    for index, item in enumerate(raw):
+        if not isinstance(item, str) or not item.strip():
+            raise ConfigError(
+                f"{location}: ignore[{index}] must be a non-empty string, not {_type_name(item)}."
+            )
+        ignore.append(item)
+    return ignore
+
+
+def _optional_path(workspace: Path, value: Any, *, location: str = "scip_index") -> Path | None:
     if not value:
         return None
+    if not isinstance(value, (str, Path)):
+        raise ConfigError(f"{location} must be a string path, not {_type_name(value)}.")
     path = Path(str(value)).expanduser()
     if not path.is_absolute():
         path = workspace / path

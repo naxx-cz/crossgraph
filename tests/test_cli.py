@@ -5,9 +5,51 @@ from pathlib import Path
 
 from typer.testing import CliRunner
 
+from crossgraph import package_version
 from crossgraph.cli import app
 
 runner = CliRunner()
+
+
+def test_version_flag_prints_package_metadata() -> None:
+    result = runner.invoke(app, ["--version"])
+    assert result.exit_code == 0, result.output
+    assert result.stdout.strip() == f"crossgraph {package_version()}"
+    short = runner.invoke(app, ["-V"])
+    assert short.exit_code == 0, short.output
+    assert short.stdout.strip() == f"crossgraph {package_version()}"
+
+
+def test_missing_config_prints_actionable_error(tmp_path: Path) -> None:
+    missing = tmp_path / "missing.yaml"
+    result = runner.invoke(app, ["scan", "--config", str(missing), "--workspace", str(tmp_path)])
+    combined = f"{result.stdout}\n{result.stderr}"
+    assert result.exit_code == 1
+    assert "Traceback" not in combined
+    assert "Configuration file not found" in combined
+    assert str(missing) in combined
+    assert "crossgraph init" in combined
+
+
+def test_invalid_yaml_prints_actionable_error(tmp_path: Path) -> None:
+    config = tmp_path / "crossgraph.yaml"
+    config.write_text("repos: [\n  - name: broken\n", encoding="utf-8")
+    result = runner.invoke(app, ["scan", "--config", str(config), "--workspace", str(tmp_path)])
+    combined = f"{result.stdout}\n{result.stderr}"
+    assert result.exit_code == 1
+    assert "Traceback" not in combined
+    assert "Invalid YAML" in combined
+    assert str(config) in combined
+
+
+def test_non_mapping_config_prints_actionable_error(tmp_path: Path) -> None:
+    config = tmp_path / "crossgraph.yaml"
+    config.write_text("- frontend\n- order-service\n", encoding="utf-8")
+    result = runner.invoke(app, ["search", "orders", "--config", str(config), "--workspace", str(tmp_path)])
+    combined = f"{result.stdout}\n{result.stderr}"
+    assert result.exit_code == 1
+    assert "Traceback" not in combined
+    assert "YAML mapping" in combined
 
 
 def test_init_scan_search_impact(tmp_path: Path, multi_repo_root: Path) -> None:

@@ -6,6 +6,8 @@ Every key, flag, and environment variable below exists in `src/crossgraph/`. Def
 
 CrossGraph loads `crossgraph.yaml` or `crossgraph.yml` from the workspace or any parent directory. `--config` / `-c` selects an explicit file. Relative `path` and `scip_index` values resolve against the directory that contains the config file.
 
+If `--config` points at a missing file, or if the loaded YAML is invalid, the CLI prints a short error and exits with status 1. It does not print a traceback. When no config file is found, CrossGraph discovers repositories as described in [getting-started.md](getting-started.md).
+
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `name` | string | workspace directory name | Workspace label |
@@ -63,6 +65,7 @@ Resolution order for the database URL:
 ## CLI
 
 ```text
+crossgraph --version
 crossgraph init [--workspace DIR] [--force]
 crossgraph scan [--config FILE] [--workspace DIR] [--db-url URL] [--json/--text] [--full] [--repo NAME]
 crossgraph import-scip PATH [--repo NAME] [--config FILE] [--workspace DIR] [--db-url URL]
