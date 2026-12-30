@@ -112,9 +112,9 @@ The first scan indexes every configured repository and records per-repo `last_co
 - Git repositories use `git diff --name-status <last_commit_sha>..HEAD` and `git status --porcelain`, falling back to content hashes after a force-push, shallow clone, or missing commit.
 - Non-git folders compare SHA-256 hashes.
 - Unchanged files are skipped. Added or modified files are re-extracted. Deleted files drop their symbols, boundaries, and stale cross-repo edges.
-- Cross-repo linking is recomputed from the current boundary nodes. Configured `scip_index` files are re-imported after the scan.
+- Cross-repo linking is incremental: a change that does not touch boundary nodes skips relink, and a boundary change recomputes only the affected linker families (HTTP, OpenAPI, artifacts, and so on). `--full` still rebuilds every linker edge. Configured `scip_index` files are re-imported after the scan.
 
-Scan JSON includes `repos_scanned`, `files_added`, `files_modified`, `files_deleted`, `files_unchanged`, `duration_ms`, `incremental`, and `scanned_repos`.
+Scan JSON includes `repos_scanned`, `files_added`, `files_modified`, `files_deleted`, `files_unchanged`, `duration_ms`, `incremental`, `scanned_repos`, `relink` (`full`, `incremental`, or `skipped`), and `relink_families`.
 
 ## Verify the graph
 

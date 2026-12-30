@@ -82,15 +82,26 @@ def _resolve_inherits(graph: Graph) -> None:
                 )
 
 
-def _link_http(graph: Graph) -> None:
+def _link_http(
+    graph: Graph,
+    *,
+    dirty_calls: set[str] | None = None,
+    dirty_endpoints: set[str] | None = None,
+) -> None:
     endpoints = [node for node in graph.nodes.values() if node.kind == NodeKind.HTTP_ENDPOINT]
     calls = [node for node in graph.nodes.values() if node.kind == NodeKind.HTTP_CLIENT_CALL]
     resolver = _InfraResolver(graph)
+    scoped = dirty_calls is not None or dirty_endpoints is not None
     for call in calls:
         call_method = str(call.extra.get("method") or "GET")
         call_path = str(call.extra.get("path") or call.name)
         target_repos = resolver.repos_for_call(call)
         for endpoint in endpoints:
+            if scoped:
+                call_dirty = bool(dirty_calls) and call.id in dirty_calls
+                endpoint_dirty = bool(dirty_endpoints) and endpoint.id in dirty_endpoints
+                if not call_dirty and not endpoint_dirty:
+                    continue
             if (
                 call.repo
                 and endpoint.repo
