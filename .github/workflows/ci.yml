@@ -32,6 +32,36 @@ jobs:
       - name: Pytest
         run: uv run pytest
 
+  test-postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: crossgraph
+          POSTGRES_PASSWORD: crossgraph
+          POSTGRES_DB: crossgraph
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U crossgraph -d crossgraph"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      CROSSGRAPH_TEST_DATABASE_URL: postgresql+psycopg://crossgraph:crossgraph@localhost:5432/crossgraph
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.sha }}
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: uv sync --extra dev
+      - name: Pytest against PostgreSQL
+        run: uv run pytest tests/test_incremental_postgres.py tests/test_postgres_backend.py
+
   github-action:
     runs-on: ubuntu-latest
     steps:

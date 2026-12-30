@@ -48,7 +48,7 @@ Built-in ignored directory names: `.git`, `.hg`, `.svn`, `.idea`, `.vscode`, `.v
 | `CROSSGRAPH_WEBHOOK_SECRET` | Streamable HTTP | When set, protects `/reindex`, `/import-scip`, and `/webhooks/git`. |
 | `CROSSGRAPH_READONLY` | MCP fallback `get_queries()` only | `1` / `true` / `yes` opens the fallback store read-only. `crossgraph serve --readonly` is the supported way to start a read-only server. |
 | `CROSSGRAPH_MCP_TOKEN_BUDGET` | MCP tools | Default estimated token budget for compact MCP responses. Default `4000`. Each tool also accepts `token_budget`. |
-| `CROSSGRAPH_TEST_DATABASE_URL` | pytest only | Enables `tests/test_incremental_postgres.py`. |
+| `CROSSGRAPH_TEST_DATABASE_URL` | pytest only | Enables PostgreSQL tests in `tests/test_incremental_postgres.py` and `tests/test_postgres_backend.py`. CI runs those tests against a Postgres service container. |
 
 Resolution order for the database URL:
 
@@ -90,7 +90,7 @@ uv run crossgraph scan --db-url "$CROSSGRAPH_DB_URL"
 uv run crossgraph serve --transport http --host 0.0.0.0 --port 8080 --db-url "$CROSSGRAPH_DB_URL"
 ```
 
-The runtime depends on `psycopg` (`psycopg[binary]`). Prefer PostgreSQL when several processes share one graph, for example a Compose stack or a multi-pod harness. CrossGraph creates tables on startup and upgrades older graphs in place: schema version 2 adds `confidence`, `rule`, and `evidence` on `edges`. It does not run a separate migration tool.
+The runtime depends on `psycopg` (`psycopg[binary]`). Prefer PostgreSQL when several processes share one graph, for example a Compose stack or a multi-pod harness. CrossGraph creates tables on startup and upgrades older graphs in place: schema version 2 adds `confidence`, `rule`, and `evidence` on `edges`. It does not run a separate migration tool. Search on PostgreSQL uses SQL `ILIKE` rather than SQLite FTS5. GitHub Actions runs the storage and graph tests against Postgres 16 in addition to the default SQLite suite.
 
 Read-only snapshot mode: `crossgraph serve --readonly` opens SQLite with `immutable=1`. `/reindex`, `/import-scip`, and `/webhooks/git` return 403.
 
