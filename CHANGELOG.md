@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## [0.5.0](https://github.com/naxx-cz/crossgraph/compare/v0.4.1...v0.5.0) (2026-12-30)
+
+
+### Features
+
+* add CLI --version and actionable config errors ([#35](https://github.com/naxx-cz/crossgraph/issues/35)) ([456a8ea](https://github.com/naxx-cz/crossgraph/commit/456a8eaa779ffbcf5ccf8add7a9313c5db46d9f1))
+* add opt-in bearer auth for the HTTP MCP surface ([#37](https://github.com/naxx-cz/crossgraph/issues/37)) ([a98a157](https://github.com/naxx-cz/crossgraph/commit/a98a1570a26b05faec508e94475f394c6bd42f3e))
+
 ## [0.4.1](https://github.com/naxx-cz/crossgraph/compare/v0.4.0...v0.4.1) (2026-12-30)
 
 
