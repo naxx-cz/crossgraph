@@ -32,6 +32,44 @@ jobs:
       - name: Pytest
         run: uv run pytest
 
+  github-action:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Write fixture diff
+        run: |
+          cat > /tmp/order-events.diff << 'EOF'
+          diff --git a/src/main/java/com/example/orders/OrderEvents.java b/src/main/java/com/example/orders/OrderEvents.java
+          --- a/src/main/java/com/example/orders/OrderEvents.java
+          +++ b/src/main/java/com/example/orders/OrderEvents.java
+          @@ -12,6 +12,6 @@ public class OrderEvents {
+               }
+
+               public void publishCreated(Order order) {
+          -        kafkaTemplate.send("order-events", order.getSku());
+          +        kafkaTemplate.send("orders.created", order.getSku());
+               }
+           }
+          EOF
+      - name: Run the blast-radius action on the multi-repo fixture
+        uses: ./
+        with:
+          workspace: ${{ github.workspace }}/tests/fixtures/multi-repo
+          config: ${{ github.workspace }}/tests/fixtures/multi-repo/crossgraph.yaml
+          repo: order-service
+          diff: /tmp/order-events.diff
+          comment: "false"
+          install-from: action
+      - name: Assert the fixture comment
+        run: |
+          test -f crossgraph-blast-radius.md
+          grep -q "<!-- crossgraph-blast-radius -->" crossgraph-blast-radius.md
+          grep -q "order-events" crossgraph-blast-radius.md
+          grep -q "fulfillment" crossgraph-blast-radius.md
+          grep -q "inventory-service" crossgraph-blast-radius.md
+          grep -q "confidence" crossgraph-blast-radius.md
+          cat crossgraph-blast-radius.md
+
   package:
     runs-on: ubuntu-latest
     steps:

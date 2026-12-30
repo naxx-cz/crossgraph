@@ -21,6 +21,7 @@ htmlcov/
 *.db
 *.db-wal
 *.db-shm
+crossgraph-blast-radius.md
 
 # Local Docker / Compose state
 .env

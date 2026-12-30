@@ -1,0 +1,47 @@
+# Copy to .github/workflows/crossgraph.yml
+#
+# Use pull_request for untrusted forks. The default GITHUB_TOKEN is read-only on
+# fork pull requests, so the action still writes the job summary and skips the
+# comment instead of running with extra secrets.
+#
+# Do not check out a fork head with pull_request_target and then run install or
+# build scripts from that checkout. CrossGraph only needs the diff and a static
+# scan. If you must comment on fork pull requests, keep pull_request_target on
+# the base branch, check out the base commit for the action, and treat pull
+# request files as data.
+
+name: CrossGraph blast radius
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  blast-radius:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # Optional: check out sibling repositories next to this one, then list them
+      # in extra-repos or in crossgraph.yaml.
+      # - uses: actions/checkout@v4
+      #   with:
+      #     repository: my-org/inventory-service
+      #     path: extra/inventory-service
+
+      - uses: naxx-cz/crossgraph@v0
+        with:
+          # repo: order-service
+          # config: crossgraph.yaml
+          # extra-repos: |
+          #   inventory-service=extra/inventory-service
+          # graph: .crossgraph/graph.db
+          token-budget: "4000"
+          max-items: "25"
+          comment-mode: update
+          # fail-on: high

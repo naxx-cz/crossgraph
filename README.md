@@ -150,6 +150,98 @@ Supported languages, frameworks, node kinds, and config keys: [docs/configuratio
 
 MCP tool results are compact and token-budgeted (default 4000 estimated tokens). Pass `token_budget` to raise or lower the limit. Truncated responses set `truncated: true` and include `omitted` counts plus a `hint` for retrieving more. Cross-repo edges include `confidence`, `rule`, and summarized `evidence` by default; pass `include_evidence=true` on `get_symbol_context`, `list_boundaries`, `trace_cross_repo`, `blast_radius`, and `explain_flow` for the full file/line evidence list. CLI commands still print the full query JSON, including complete evidence. Response-shape details: [CHANGELOG.md](CHANGELOG.md).
 
+## GitHub Action
+
+Add a workflow that comments pull requests with the `impact-diff` blast radius. The action lives at the repository root, so consumers reference it as `naxx-cz/crossgraph@v0`:
+
+```yaml
+- uses: actions/checkout@v4
+  with:
+    fetch-depth: 0
+- uses: naxx-cz/crossgraph@v0
+  with:
+    token-budget: "4000"
+    max-items: "25"
+    comment-mode: update
+    # extra-repos: |
+    #   inventory-service=../inventory-service
+    # graph: .crossgraph/graph.db
+    # fail-on: high
+```
+
+The action installs CrossGraph with uv from PyPI and pins the version packaged with the action ref. That is faster on GitHub-hosted runners than pulling `ghcr.io/naxx-cz/crossgraph`. It writes one sticky Markdown comment and the same report to the job summary. Use `on: pull_request` for forks: the token is read-only, so the comment is skipped and the job summary still contains the report. Do not combine `pull_request_target` with a checkout of untrusted fork code. Full inputs, fork guidance, and a sample workflow: [docs/github-action.md](docs/github-action.md) and [examples/github-action.yml](examples/github-action.yml).
+
+Sample comment from the bundled `tests/fixtures/multi-repo` workspace after a fixture diff that renames the Kafka topic in `OrderEvents.java`, edits `OrderController.create`, and adds a `status` column to `V1__orders.sql`. Links point at those fixture files on `main`:
+
+```markdown
+<!-- crossgraph-blast-radius -->
+## CrossGraph blast radius
+
+Change in order-service (diff) touches 3 file(s): src/main/java/com/example/orders/OrderEvents.java, src/main/java/com/example/orders/OrderController.java, src/main/resources/db/migration/V1__orders.sql. Touched boundaries: db_table: inventory, orders; http_client_call: GET /api/orders, GET /api/orders/{}, POST /api/orders; http_endpoint: GET /api/orders, GET /api/orders/{}, POST /api/orders; kafka_topic: order-events. Downstream impact reaches frontend, fulfillment, inventory-service. High-risk repos: fulfillment, inventory-service.
+
+Origin repository: `order-service`
+Changed files: `src/main/java/com/example/orders/OrderEvents.java`, `src/main/java/com/example/orders/OrderController.java`, `src/main/resources/db/migration/V1__orders.sql`
+High-risk repositories: `fulfillment`, `inventory-service`
+
+### Affected boundaries
+
+#### HTTP endpoints
+- `POST /api/orders` — confidence 0.96 — rule `http_method_path_exact`
+  - `frontend`: [`src/api/orders.ts:15`](https://github.com/naxx-cz/crossgraph/blob/main/tests/fixtures/multi-repo/frontend/src/api/orders.ts#L15); [`src/api/orders.ts:14`](https://github.com/naxx-cz/crossgraph/blob/main/tests/fixtures/multi-repo/frontend/src/api/orders.ts#L14)
+  - `order-service`: [`src/main/java/com/example/orders/OrderController.java:25`](https://github.com/naxx-cz/crossgraph/blob/main/tests/fixtures/multi-repo/order-service/src/main/java/com/example/orders/OrderController.java#L25)
+- `GET /api/orders` — confidence 0.96 — rule `http_method_path_exact`
+  - `frontend`: [`src/api/orders.ts:10`](https://github.com/naxx-cz/crossgraph/blob/main/tests/fixtures/multi-repo/frontend/src/api/orders.ts#L10); [`src/api/orders.ts:9`](https://github.com/naxx-cz/crossgraph/blob/main/tests/fixtures/multi-repo/frontend/src/api/orders.ts#L9)
+  - `order-service`: [`src/main/java/com/example/orders/OrderController.java:20`](https://github.com/naxx-cz/crossgraph/blob/main/tests/fixtures/multi-repo/order-service/src/main/java/com/example/orders/OrderController.java#L20)
+- `GET /api/orders/{}` — confidence 0.96 — rule `http_method_path_exact`
+  - `frontend`: [`src/api/orders.ts:20`](https://github.com/naxx-cz/crossgraph/blob/main/tests/fixtures/multi-repo/frontend/src/api/orders.ts#L20); [`src/api/orders.ts:19`](https://github.com/naxx-cz/crossgraph/blob/main/tests/fixtures/multi-repo/frontend/src/api/orders.ts#L19)
+  - `order-service`: [`src/main/java/com/example/orders/OrderController.java:30`](https://github.com/naxx-cz/crossgraph/blob/main/tests/fixtures/multi-repo/order-service/src/main/java/com/example/orders/OrderController.java#L30)
+
+#### HTTP client calls
+- `GET /api/orders/{}` — confidence 0.96 — rule `http_method_path_exact`
+  - `frontend`: [`src/api/orders.ts:20`](https://github.com/naxx-cz/crossgraph/blob/main/tests/fixtures/multi-repo/frontend/src/api/orders.ts#L20)
+  - `order-service`: [`src/main/java/com/example/orders/OrderController.java:30`](https://github.com/naxx-cz/crossgraph/blob/main/tests/fixtures/multi-repo/order-service/src/main/java/com/example/orders/OrderController.java#L30)
+- `POST /api/orders` — confidence 0.96 — rule `http_method_path_exact`
+  - `frontend`: [`src/api/orders.ts:15`](https://github.com/naxx-cz/crossgraph/blob/main/tests/fixtures/multi-repo/frontend/src/api/orders.ts#L15)
+  - `order-service`: [`src/main/java/com/example/orders/OrderController.java:25`](https://github.com/naxx-cz/crossgraph/blob/main/tests/fixtures/multi-repo/order-service/src/main/java/com/example/orders/OrderController.java#L25)
+- `GET /api/orders` — confidence 0.96 — rule `http_method_path_exact`
+  - `frontend`: [`src/api/orders.ts:10`](https://github.com/naxx-cz/crossgraph/blob/main/tests/fixtures/multi-repo/frontend/src/api/orders.ts#L10)
+  - `order-service`: [`src/main/java/com/example/orders/OrderController.java:20`](https://github.com/naxx-cz/crossgraph/blob/main/tests/fixtures/multi-repo/order-service/src/main/java/com/example/orders/OrderController.java#L20)
+
+#### Kafka topics
+- `order-events` — confidence 0.92 — rule `kafka_topic_name`
+  - `fulfillment`: [`main.go:28`](https://github.com/naxx-cz/crossgraph/blob/main/tests/fixtures/multi-repo/fulfillment/main.go#L28)
+  - `inventory-service`: [`app/messaging.py:11`](https://github.com/naxx-cz/crossgraph/blob/main/tests/fixtures/multi-repo/inventory-service/app/messaging.py#L11)
+  - `order-service`: [`src/main/java/com/example/orders/OrderEvents.java:15`](https://github.com/naxx-cz/crossgraph/blob/main/tests/fixtures/multi-repo/order-service/src/main/java/com/example/orders/OrderEvents.java#L15)
+
+#### SQL tables
+- `inventory` — confidence 0.93 — rule `sql_table_define`
+  - `inventory-service`: [`app/main.py:14`](https://github.com/naxx-cz/crossgraph/blob/main/tests/fixtures/multi-repo/inventory-service/app/main.py#L14); [`app/main.py:29`](https://github.com/naxx-cz/crossgraph/blob/main/tests/fixtures/multi-repo/inventory-service/app/main.py#L29); [`migrations/001_inventory.sql:1`](https://github.com/naxx-cz/crossgraph/blob/main/tests/fixtures/multi-repo/inventory-service/migrations/001_inventory.sql#L1)
+  - `order-service`: [`src/main/resources/db/migration/V1__orders.sql:1`](https://github.com/naxx-cz/crossgraph/blob/main/tests/fixtures/multi-repo/order-service/src/main/resources/db/migration/V1__orders.sql#L1)
+- `orders` — confidence 0.93 — rule `sql_table_define`
+  - `inventory-service`: [`app/main.py:18`](https://github.com/naxx-cz/crossgraph/blob/main/tests/fixtures/multi-repo/inventory-service/app/main.py#L18)
+  - `order-service`: [`src/main/resources/db/migration/V1__orders.sql:1`](https://github.com/naxx-cz/crossgraph/blob/main/tests/fixtures/multi-repo/order-service/src/main/resources/db/migration/V1__orders.sql#L1); [`src/main/java/com/example/orders/OrderRepository.java:8`](https://github.com/naxx-cz/crossgraph/blob/main/tests/fixtures/multi-repo/order-service/src/main/java/com/example/orders/OrderRepository.java#L8); [`src/main/java/com/example/orders/OrderRepository.java:11`](https://github.com/naxx-cz/crossgraph/blob/main/tests/fixtures/multi-repo/order-service/src/main/java/com/example/orders/OrderRepository.java#L11)
+
+### Impact by repository
+
+#### `order-service` (high, origin)
+- Boundaries: `GET /api/inventory/{}`, `GET /api/orders`, `GET /api/orders/{}`, `POST /api/orders`, `inventory`, `order-events`, `orders`, `orders.exchange` (1 more)
+- Files: `src/main/java/com/example/orders/InventoryClient.java`, `src/main/java/com/example/orders/Order.java`, `src/main/java/com/example/orders/OrderController.java`, `src/main/java/com/example/orders/OrderEvents.java`, `src/main/java/com/example/orders/OrderNotifications.java`, `src/main/java/com/example/orders/OrderRepository.java`, `src/main/resources/db/migration/V1__orders.sql`
+
+#### `fulfillment` (high, hop 1)
+- Boundaries: `ANY /ready`, `GET /api/inventory/sku-1`, `GET /health`, `POST /fulfill`, `order-events`
+- Files: `main.go`
+
+#### `inventory-service` (high, hop 1)
+- Boundaries: `GET /api/inventory/{}`, `POST /api/inventory/{}`, `inventory`, `order-events`, `orders`, `orders.queue`
+- Files: `app/main.py`, `app/messaging.py`, `app/models.py`, `migrations/001_inventory.sql`
+
+#### `frontend` (medium, hop 1)
+- Boundaries: `GET /api/orders`, `GET /api/orders/{}`, `POST /api/orders`
+- Files: `src/api/orders.ts`
+
+_Generated by CrossGraph impact-diff. Token budget: 4000._
+```
+
 Client configs for Cursor, Claude, and Kubernetes harnesses: [docs/mcp-clients.md](docs/mcp-clients.md).
 
 Streamable HTTP also serves `GET /health`, `GET /ready`, `POST /reindex`, `POST /import-scip`, and `POST /webhooks/git`.
@@ -176,6 +268,7 @@ Agents reach `http://crossgraph.crossgraph.svc.cluster.local:8080/mcp`. See [dep
 | [docs/getting-started.md](docs/getting-started.md) | Install, `crossgraph.yaml`, first scan, SCIP import |
 | [docs/configuration.md](docs/configuration.md) | Schema, env vars, SQLite vs PostgreSQL, supported stacks |
 | [docs/mcp-clients.md](docs/mcp-clients.md) | Cursor, Claude, Kubernetes agent harness |
+| [docs/github-action.md](docs/github-action.md) | Pull request blast-radius comments |
 | [CHANGELOG.md](CHANGELOG.md) | MCP response-shape changes and release notes |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Conventional Commit titles and the release flow |
 | [docs/docker-and-kubernetes.md](docs/docker-and-kubernetes.md) | Docker, Compose, Kubernetes, webhooks, troubleshooting |
