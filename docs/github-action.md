@@ -27,6 +27,7 @@ Set `install-from: action` to skip PyPI and install the checkout directly.
 | `graph` | empty | Pre-built SQLite graph; skips scan |
 | `token-budget` | `4000` | Approximate Markdown token budget |
 | `max-items` | `25` | Maximum boundary and repository items before an `N more` note |
+| `diagram` | `false` | Append a Mermaid flowchart of the affected subgraph. Default off so comments stay compact and within GitHub's 65,536-character limit |
 | `fail-on` | empty | Fail the job at `high`, `medium`, or `low` risk |
 | `comment-mode` | `update` | `update` keeps one sticky comment; `create` always posts a new one |
 | `comment` | `true` | Set `false` to write only the job summary |

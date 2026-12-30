@@ -24,6 +24,28 @@ from crossgraph.query.diff import (
 from crossgraph.store import GraphStore
 
 
+def impact_subgraph(
+    store: GraphStore,
+    impact: dict[str, Any],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Return the affected nodes and edges for an impact-diff payload."""
+    if impact.get("error"):
+        return [], []
+    seed_ids: set[str] = set()
+    for node in impact.get("touched_nodes") or []:
+        node_id = node.get("id")
+        if node_id:
+            seed_ids.add(str(node_id))
+    for items in (impact.get("touched_boundaries") or {}).values():
+        for item in items:
+            node_id = item.get("id")
+            if node_id:
+                seed_ids.add(str(node_id))
+    max_depth = int(impact.get("max_depth") or 3)
+    _distances, nodes, edges = _blast_radius(store, seed_ids, max_depth=max_depth)
+    return [node.to_dict() for node in nodes], [edge.to_dict() for edge in edges]
+
+
 def impact_of_diff(
     store: GraphStore,
     *,

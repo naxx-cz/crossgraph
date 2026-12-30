@@ -164,9 +164,12 @@ uv run crossgraph impact orders
 uv run crossgraph impact-diff --repo order-service --git-ref HEAD~1..HEAD
 uv run crossgraph impact-diff --repo order-service --changed-file src/main/java/com/example/orders/OrderEvents.java
 uv run crossgraph impact-diff --repo order-service --diff ./change.diff
+uv run crossgraph impact-diff --repo order-service --diff ./change.diff --format mermaid
+uv run crossgraph impact-diff --repo order-service --diff ./change.diff --format html --output impact.html
+uv run crossgraph impact orders --format mermaid
 ```
 
-`impact` defaults to `--depth 5`. `impact-diff` requires `--repo` and one of `--diff`, `--changed-file` (repeatable), or `--git-ref`. `--max-depth` defaults to 3. `--diff` may be a unified diff string or a path to a diff file.
+`impact` defaults to `--depth 5`. `impact-diff` requires `--repo` and one of `--diff`, `--changed-file` (repeatable), or `--git-ref`. `--max-depth` defaults to 3. `--diff` may be a unified diff string or a path to a diff file. `--format mermaid` prints a flowchart of the affected subgraph; `--format html` writes a self-contained report. `--output` saves either format to a file. `--max-items` and `--token-budget` keep diagrams readable and mark truncation.
 
 Query commands also accept `--db-url`, `--config` / `-c`, `--workspace` / `-w`, and `--readonly`.
 

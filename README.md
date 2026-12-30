@@ -124,6 +124,66 @@ Abridged real output:
 }
 ```
 
+## Diagram export
+
+`impact-diff` and `impact` can export the affected subgraph as a Mermaid flowchart or a single static HTML file. Nodes are grouped by repository, shared contracts sit in a `shared` subgraph, and edges are labelled `HTTP`, `Kafka topic`, `SQL table`, `K8s`, and similar kinds. Diagrams keep the same readability limits as the rest of CrossGraph: `--max-items` (default 25) and `--token-budget` (default 4000). When items are omitted, the Mermaid output includes a `truncated` note.
+
+```bash
+uv run crossgraph impact-diff \
+  --repo order-service \
+  --changed-file src/main/java/com/example/orders/OrderEvents.java \
+  --format mermaid \
+  --config tests/fixtures/multi-repo/crossgraph.yaml \
+  --workspace tests/fixtures/multi-repo
+
+uv run crossgraph impact-diff \
+  --repo order-service \
+  --diff /tmp/order-events.diff \
+  --format html \
+  --output /tmp/order-events-impact.html \
+  --config tests/fixtures/multi-repo/crossgraph.yaml \
+  --workspace tests/fixtures/multi-repo
+
+uv run crossgraph impact order-events --format mermaid \
+  --config tests/fixtures/multi-repo/crossgraph.yaml \
+  --workspace tests/fixtures/multi-repo
+```
+
+The HTML file is self-contained: diagram, affected-item table, and edge confidence / evidence. It loads the Mermaid renderer from the jsDelivr CDN (`https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js`), so the flowchart needs network access; the tables and Mermaid source remain readable offline.
+
+Rendered sample from the bundled demo workspace (`--max-items 16`) after changing `OrderEvents.java`:
+
+```mermaid
+flowchart LR
+  subgraph order_service_fb172fc8["order-service"]
+    file_order_service_src_main_java_com_example_ord_80a1b8cf["OrderEvents.java"]
+    file_order_service_src_main_java_com_example_ord_d6c60036["OrderNotifications.java"]
+  end
+  subgraph fulfillment_2e5cc63e["fulfillment"]
+    http_endpoint_fulfillment_ANY__ready_13297648["ANY /ready (http_endpoint)"]
+    http_client_call_fulfillment_18697cadd050_906a75c8["GET /api/inventory/sku-1 (http_client_call)"]
+    http_endpoint_fulfillment_GET__health_e8a7c1be["GET /health (http_endpoint)"]
+    http_endpoint_fulfillment_POST__fulfill_2aaed767["POST /fulfill (http_endpoint)"]
+    file_fulfillment_main_go_65ea6cb9["main.go"]
+  end
+  subgraph inventory_service_cdb349b4["inventory-service"]
+    http_endpoint_inventory_service_GET__api_invento_fa067c83["GET /api/inventory/{} (http_endpoint)"]
+    file_inventory_service_app_messaging_py_052bcbd1["messaging.py"]
+  end
+  subgraph shared_d18aac96["shared"]
+    kafka_topic_order_events_0fdc4868["order-events (kafka_topic)"]
+    rabbitmq_queue_orders_queue_3b4a7cff["orders.queue (rabbitmq_queue)"]
+  end
+  http_client_call_fulfillment_18697cadd050_906a75c8 -->|HTTP| http_endpoint_inventory_service_GET__api_invento_fa067c83
+  file_inventory_service_app_messaging_py_052bcbd1 -->|Kafka topic| kafka_topic_order_events_0fdc4868
+  file_fulfillment_main_go_65ea6cb9 -->|Kafka topic| kafka_topic_order_events_0fdc4868
+  file_order_service_src_main_java_com_example_ord_80a1b8cf -->|Kafka topic| kafka_topic_order_events_0fdc4868
+  file_inventory_service_app_messaging_py_052bcbd1 -->|RabbitMQ| rabbitmq_queue_orders_queue_3b4a7cff
+  file_order_service_src_main_java_com_example_ord_d6c60036 -->|RabbitMQ| rabbitmq_queue_orders_queue_3b4a7cff
+```
+
+MCP clients can pass `format: "mermaid"` or `format: "html"` to `blast_radius` and `impact_of_diff`, or call `export_diagram` with either `name_or_id` or the impact-diff arguments.
+
 ## How it works
 
 1. **Scan** reads `crossgraph.yaml` (or discovers Git repos) and walks each repository. Later scans are incremental.
@@ -143,8 +203,9 @@ Supported languages, frameworks, node kinds, and config keys: [docs/configuratio
 | `get_symbol_context` | Node, file, neighbors, and edges |
 | `list_boundaries` | HTTP, SQL, messaging, RPC, workflow, artifact, schema, and datastore boundaries |
 | `trace_cross_repo` | Cross-repo hops from a node |
-| `blast_radius` | Downstream / upstream impact across repos |
-| `impact_of_diff` | Blast radius of a git diff, changed files, or git ref |
+| `blast_radius` | Downstream / upstream impact across repos; `format=mermaid\|html` exports a diagram |
+| `impact_of_diff` | Blast radius of a git diff, changed files, or git ref; `format=mermaid\|html` exports a diagram |
+| `export_diagram` | Mermaid or HTML export of a node blast radius or an impact-diff subgraph |
 | `find_orphan_boundaries` | Dangling topics, unresolved clients, unused datastores, unimplemented tasks, unused schemas |
 | `explain_flow` | End-to-end hops, Mermaid diagram, and narrative |
 
@@ -163,13 +224,14 @@ Add a workflow that comments pull requests with the `impact-diff` blast radius. 
     token-budget: "4000"
     max-items: "25"
     comment-mode: update
+    # diagram: "true"
     # extra-repos: |
     #   inventory-service=../inventory-service
     # graph: .crossgraph/graph.db
     # fail-on: high
 ```
 
-The action installs CrossGraph with uv from PyPI and pins the version packaged with the action ref. That is faster on GitHub-hosted runners than pulling `ghcr.io/naxx-cz/crossgraph`. It writes one sticky Markdown comment and the same report to the job summary. Use `on: pull_request` for forks: the token is read-only, so the comment is skipped and the job summary still contains the report. Do not combine `pull_request_target` with a checkout of untrusted fork code. Full inputs, fork guidance, and a sample workflow: [docs/github-action.md](docs/github-action.md) and [examples/github-action.yml](examples/github-action.yml).
+The action installs CrossGraph with uv from PyPI and pins the version packaged with the action ref. That is faster on GitHub-hosted runners than pulling `ghcr.io/naxx-cz/crossgraph`. It writes one sticky Markdown comment and the same report to the job summary. Set `diagram: "true"` to append a Mermaid flowchart of the affected subgraph; the default is off so comments stay compact and within GitHub's 65,536-character comment limit. Use `on: pull_request` for forks: the token is read-only, so the comment is skipped and the job summary still contains the report. Do not combine `pull_request_target` with a checkout of untrusted fork code. Full inputs, fork guidance, and a sample workflow: [docs/github-action.md](docs/github-action.md) and [examples/github-action.yml](examples/github-action.yml).
 
 Sample comment from the bundled `tests/fixtures/multi-repo` workspace after a fixture diff that renames the Kafka topic in `OrderEvents.java`, edits `OrderController.create`, and adds a `status` column to `V1__orders.sql`. Links point at those fixture files on `main`:
 

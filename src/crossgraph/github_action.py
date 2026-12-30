@@ -14,6 +14,7 @@ from typing import Any
 import yaml
 
 from crossgraph.config import load_config
+from crossgraph.diagram import GITHUB_COMMENT_CHAR_LIMIT, export_impact, mermaid_comment_block
 from crossgraph.pr_comment import (
     COMMENT_MARKER,
     enrich_impact,
@@ -65,6 +66,7 @@ def run_action() -> int:
         scan_workspace(config=config, db_url=db_url)
 
     store = open_store(db_url, readonly=True)
+    diagram_mermaid = None
     try:
         queries = QueryService(store)
         repo_name = _resolve_repo_name(
@@ -94,6 +96,17 @@ def run_action() -> int:
             }
         elif not impact.get("error"):
             impact = enrich_impact(store, impact)
+        diagram_mermaid = None
+        if _truthy(_env("INPUT_DIAGRAM"), default=False) and not impact.get("error"):
+            exported = export_impact(
+                store,
+                impact,
+                fmt="mermaid",
+                max_items=_optional_int(_env("INPUT_MAX_ITEMS")),
+                token_budget=_optional_int(_env("INPUT_TOKEN_BUDGET")),
+                include_evidence=True,
+            )
+            diagram_mermaid = str(exported.get("mermaid") or "")
     finally:
         store.close()
 
@@ -109,6 +122,16 @@ def run_action() -> int:
             workspace=workspace,
         ),
     )
+    if diagram_mermaid:
+        remaining = GITHUB_COMMENT_CHAR_LIMIT - len(comment) - 2
+        block = mermaid_comment_block(diagram_mermaid, remaining_chars=max(0, remaining))
+        if block:
+            comment = comment.rstrip() + "\n\n" + block
+        else:
+            comment = (
+                comment.rstrip()
+                + "\n\nDiagram omitted to stay within the GitHub comment size limit.\n"
+            )
     comment_path = Path(os.environ.get("CROSSGRAPH_COMMENT_PATH") or "crossgraph-blast-radius.md")
     comment_path.write_text(comment, encoding="utf-8")
     _write_summary(comment)

@@ -67,14 +67,14 @@ crossgraph init [--workspace DIR] [--force]
 crossgraph scan [--config FILE] [--workspace DIR] [--db-url URL] [--json/--text] [--full] [--repo NAME]
 crossgraph import-scip PATH [--repo NAME] [--config FILE] [--workspace DIR] [--db-url URL]
 crossgraph search QUERY [--kind KIND] [--repo NAME] [--limit N] [--db-url URL] [--config FILE] [--workspace DIR] [--readonly]
-crossgraph impact TARGET [--depth N] [--db-url URL] [--config FILE] [--workspace DIR] [--readonly]
-crossgraph impact-diff --repo NAME [--diff TEXT_OR_FILE] [--changed-file PATH] [--git-ref RANGE] [--max-depth N] ...
+crossgraph impact TARGET [--depth N] [--format json|mermaid|html] [--output FILE] [--max-items N] [--token-budget N] [--db-url URL] [--config FILE] [--workspace DIR] [--readonly]
+crossgraph impact-diff --repo NAME [--diff TEXT_OR_FILE] [--changed-file PATH] [--git-ref RANGE] [--max-depth N] [--format json|mermaid|html] [--output FILE] [--max-items N] [--token-budget N] ...
 crossgraph orphans [--repo NAME] [--kind KIND] [--db-url URL] [--config FILE] [--workspace DIR] [--readonly]
 crossgraph explain-flow START [--target NAME] [--direction downstream|upstream|both] [--max-depth N] ...
 crossgraph serve [--db-url URL] [--config FILE] [--workspace DIR] [--transport stdio|http|streamable-http|sse] [--host HOST] [--port PORT] [--readonly]
 ```
 
-Defaults: `scan --json`, `search --limit 25`, `impact --depth 5`, `impact-diff --max-depth 3`, `explain-flow --direction downstream --max-depth 5`, `serve --transport stdio --host 127.0.0.1 --port 8000`.
+Defaults: `scan --json`, `search --limit 25`, `impact --depth 5 --format json --max-items 25`, `impact-diff --max-depth 3 --format json --max-items 25`, `explain-flow --direction downstream --max-depth 5`, `serve --transport stdio --host 127.0.0.1 --port 8000`. Mermaid and HTML exports also default `--token-budget` to 4000.
 
 ## SQLite vs PostgreSQL
 

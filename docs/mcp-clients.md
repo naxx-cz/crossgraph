@@ -139,7 +139,7 @@ You have CrossGraph, a multi-repo code and system graph.
 
 Before changing an API, schema, topic, table, workflow, or shared library:
 1. Call impact_of_diff with the repository name and either a unified diff, changed_files, or git_ref.
-2. Call blast_radius or trace_cross_repo on the contract, endpoint, topic, or symbol you are about to edit.
+2. Call blast_radius or trace_cross_repo on the contract, endpoint, topic, or symbol you are about to edit. Pass format=mermaid when you need a repository-grouped diagram of the affected subgraph.
 3. Call explain_flow when you need the ordered hops, Mermaid diagram, and narrative for a path such as "POST /orders".
 4. Call find_orphan_boundaries when a change might leave a producer without a consumer, a client without a handler, or a schema without users.
 
@@ -172,7 +172,7 @@ Each response includes `token_budget`, `estimated_tokens`, and `truncated`. When
 }
 ```
 
-The result includes `changed_files`, `touched_nodes`, `touched_boundaries`, `impacted_repos` (each with `files`, `boundaries`, `edge_types`, hop `distance`, and `risk`), `recommended_checks`, a one-paragraph `summary`, and budget fields. `impacted_repos` lists the origin repo first, then downstream repos by risk and hop distance. `risk` is `high` for contracts, schemas, topics, tables, BPMN, and artifacts; `medium` for HTTP, gRPC, cache, storage, Kubernetes, and infra; `low` for internal-only changes.
+The result includes `changed_files`, `touched_nodes`, `touched_boundaries`, `impacted_repos` (each with `files`, `boundaries`, `edge_types`, hop `distance`, and `risk`), `recommended_checks`, a one-paragraph `summary`, and budget fields. `impacted_repos` lists the origin repo first, then downstream repos by risk and hop distance. `risk` is `high` for contracts, schemas, topics, tables, BPMN, and artifacts; `medium` for HTTP, gRPC, cache, storage, Kubernetes, and infra; `low` for internal-only changes. Pass `"format": "mermaid"` or `"format": "html"` to return a diagram of the affected subgraph instead of the compact JSON lists.
 
 `trace_cross_repo`:
 
@@ -194,7 +194,7 @@ Returns compact `start`, `repos`, `nodes`, `edges`, and `hops`. Hop `src` / `dst
 }
 ```
 
-Returns compact `start`, `depth`, `affected_repos`, `nodes`, and `edges`. Nodes are listed once; group them by `repo` or `kind` if needed.
+Returns compact `start`, `depth`, `affected_repos`, `nodes`, and `edges`. Nodes are listed once; group them by `repo` or `kind` if needed. Pass `"format": "mermaid"` or `"format": "html"` to export the subgraph around that node. `export_diagram` accepts the same node or impact-diff arguments and defaults to Mermaid.
 
 `explain_flow`:
 
@@ -224,7 +224,7 @@ Returns compact `hops`, `repos_involved`, a short `summary`, and a `flowchart LR
 
 Returns `counts`, `total`, `summary`, and the buckets `unconsumed_producers`, `missing_producers`, `uncalled_endpoints`, `unresolved_clients`, `unused_tables_or_datastores`, `unimplemented_workflow_tasks`, and `unused_schemas`. Each item includes `name`, `kind`, `repo`, `file`, `line`, and `reason`.
 
-Other tools: `list_repos`, `search_symbols`, `get_symbol_context`, `list_boundaries`.
+Other tools: `list_repos`, `search_symbols`, `get_symbol_context`, `list_boundaries`, `export_diagram`.
 
 ## HTTP routes next to MCP
 
