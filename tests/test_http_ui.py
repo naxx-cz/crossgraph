@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from starlette.testclient import TestClient
@@ -116,4 +117,6 @@ def test_ui_enabled_config_flag(tmp_path: Path) -> None:
 def test_serve_help_includes_no_ui() -> None:
     result = runner.invoke(app, ["serve", "--help"])
     assert result.exit_code == 0
-    assert "--no-ui" in result.stdout
+    plain = re.sub(r"\x1b\[[0-9;]*m", "", result.output)
+    compact = re.sub(r"\s+", "", plain)
+    assert "--no-ui" in compact
