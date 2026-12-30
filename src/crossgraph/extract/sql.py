@@ -164,14 +164,24 @@ def _parse_sql(sql: str) -> list[Any]:
     cleaned = sql.strip().rstrip(";")
     if not cleaned:
         return []
+    fallback: list[Any] = []
     for dialect in (None, "postgres", "mysql", "sqlite", "tsql"):
         try:
             parsed = sqlglot.parse(cleaned, read=dialect)
-            if parsed:
-                return parsed
         except Exception:
             continue
-    return []
+        statements = [item for item in parsed if item is not None]
+        if not statements:
+            continue
+        # sqlglot returns Command instead of raising when a dialect cannot parse
+        # the statement. Default/Postgres parsing does that for MySQL backticks,
+        # which would skip CREATE TABLE in newly added migrations.
+        if all(isinstance(item, exp.Command) for item in statements):
+            if not fallback:
+                fallback = statements
+            continue
+        return statements
+    return fallback
 
 
 def _tables_for_statement(statement: Any) -> tuple[set[str], set[str]]:
