@@ -9,7 +9,7 @@ from pathlib import Path
 from starlette.testclient import TestClient
 
 from crossgraph.config import load_config
-from crossgraph.mcp_server import configure_runtime, mcp
+from crossgraph.mcp_server import configure_runtime, create_http_app
 from crossgraph.scanner import scan_workspace
 
 FIXTURES = Path(__file__).parent / "fixtures" / "multi-repo"
@@ -40,7 +40,7 @@ def test_reindex_endpoint_runs_incremental_scan(tmp_path: Path) -> None:
         source.read_text(encoding="utf-8") + "\n\ndef webhook_health() -> str:\n    return 'ok'\n",
         encoding="utf-8",
     )
-    with TestClient(mcp.http_app()) as client:
+    with TestClient(create_http_app()) as client:
         response = client.post("/reindex", json={"repos": ["inventory-service"], "full": False})
     assert response.status_code == 200, response.text
     payload = response.json()
@@ -53,7 +53,7 @@ def test_reindex_endpoint_runs_incremental_scan(tmp_path: Path) -> None:
 def test_reindex_requires_secret_when_configured(tmp_path: Path, monkeypatch) -> None:
     _prepare(tmp_path)
     monkeypatch.setenv("CROSSGRAPH_WEBHOOK_SECRET", "s3cret")
-    with TestClient(mcp.http_app()) as client:
+    with TestClient(create_http_app()) as client:
         denied = client.post("/reindex", json={})
         allowed = client.post(
             "/reindex",
@@ -75,7 +75,7 @@ def test_github_webhook_hmac_and_repo_match(tmp_path: Path, monkeypatch) -> None
     )
     body = json.dumps({"repository": {"name": "frontend", "full_name": "acme/frontend"}}).encode()
     signature = hmac.new(b"gh-secret", body, hashlib.sha256).hexdigest()
-    with TestClient(mcp.http_app()) as client:
+    with TestClient(create_http_app()) as client:
         bad = client.post(
             "/webhooks/git",
             content=body,
@@ -118,7 +118,7 @@ def test_gitlab_webhook_token(tmp_path: Path, monkeypatch) -> None:
     _prepare(tmp_path)
     monkeypatch.setenv("CROSSGRAPH_WEBHOOK_SECRET", "gl-secret")
     body = json.dumps({"project": {"name": "order-service", "path_with_namespace": "acme/order-service"}})
-    with TestClient(mcp.http_app()) as client:
+    with TestClient(create_http_app()) as client:
         denied = client.post(
             "/webhooks/git",
             content=body,
@@ -144,7 +144,7 @@ def test_readonly_rejects_reindex_and_webhook(tmp_path: Path) -> None:
         config_path=workspace / "crossgraph.yaml",
         workspace=workspace,
     )
-    with TestClient(mcp.http_app()) as client:
+    with TestClient(create_http_app()) as client:
         reindex = client.post("/reindex", json={})
         webhook = client.post(
             "/webhooks/git",

@@ -57,9 +57,10 @@ If CrossGraph is installed on `PATH`:
 
 ### Streamable HTTP
 
-Start the server, then point Cursor at `/mcp`:
+Start the server, then point Cursor at `/mcp`. Loopback binds can omit a token. Any other bind needs `CROSSGRAPH_API_TOKEN`:
 
 ```bash
+export CROSSGRAPH_API_TOKEN=replace-me
 uv run crossgraph serve --transport http --host 127.0.0.1 --port 8080
 ```
 
@@ -67,7 +68,10 @@ uv run crossgraph serve --transport http --host 127.0.0.1 --port 8080
 {
   "mcpServers": {
     "crossgraph": {
-      "url": "http://localhost:8080/mcp"
+      "url": "http://localhost:8080/mcp",
+      "headers": {
+        "Authorization": "Bearer replace-me"
+      }
     }
   }
 }
@@ -124,7 +128,10 @@ Example client config:
 {
   "mcpServers": {
     "crossgraph": {
-      "url": "http://crossgraph.crossgraph.svc.cluster.local:8080/mcp"
+      "url": "http://crossgraph.crossgraph.svc.cluster.local:8080/mcp",
+      "headers": {
+        "Authorization": "Bearer ${CROSSGRAPH_API_TOKEN}"
+      }
     }
   }
 }
@@ -238,4 +245,4 @@ These are plain HTTP routes on the same Streamable HTTP server, not MCP tools:
 | `POST /import-scip` | Import SCIP indexes |
 | `POST /webhooks/git` | GitHub / GitLab push hook |
 
-See [docker-and-kubernetes.md](docker-and-kubernetes.md) for authentication headers.
+`/mcp` requires `Authorization: Bearer <token>` when `CROSSGRAPH_API_TOKEN` is set. `/health` and `/ready` stay open. See [docker-and-kubernetes.md](docker-and-kubernetes.md) for webhook headers.

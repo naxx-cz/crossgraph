@@ -24,6 +24,12 @@ spec:
             - name: reindex
               image: curlimages/curl:8.11.1
               env:
+                - name: CROSSGRAPH_API_TOKEN
+                  valueFrom:
+                    secretKeyRef:
+                      name: crossgraph-secret
+                      key: CROSSGRAPH_API_TOKEN
+                      optional: true
                 - name: CROSSGRAPH_WEBHOOK_SECRET
                   valueFrom:
                     secretKeyRef:
@@ -36,9 +42,11 @@ spec:
                 - |
                   set -eu
                   URL="http://crossgraph.crossgraph.svc.cluster.local:8080/reindex"
-                  if [ -n "${CROSSGRAPH_WEBHOOK_SECRET:-}" ]; then
+                  TOKEN="${CROSSGRAPH_API_TOKEN:-${CROSSGRAPH_WEBHOOK_SECRET:-}}"
+                  TOKEN="${TOKEN%%,*}"
+                  if [ -n "${TOKEN}" ]; then
                     curl -fsS -X POST "$URL" \
-                      -H "Authorization: Bearer ${CROSSGRAPH_WEBHOOK_SECRET}" \
+                      -H "Authorization: Bearer ${TOKEN}" \
                       -H "Content-Type: application/json" \
                       -d '{"full": false}'
                   else

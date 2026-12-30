@@ -16,6 +16,14 @@ from starlette.responses import JSONResponse
 
 from crossgraph.config import CrossGraphConfig, load_config
 from crossgraph.diagram import export_blast, export_impact, normalize_export_format
+from crossgraph.http_auth import (
+    api_token_middleware,
+    configured_api_tokens,
+    extract_operator_token,
+    prepare_http_auth,
+    token_matches,
+    webhook_secret,
+)
 from crossgraph.query import QueryService
 from crossgraph.query.compact import (
     format_blast_radius,
@@ -101,7 +109,7 @@ def get_queries() -> QueryService:
 
 
 def _webhook_secret() -> str:
-    return os.environ.get("CROSSGRAPH_WEBHOOK_SECRET", "").strip()
+    return webhook_secret()
 
 
 def _secure_equals(left: str, right: str) -> bool:
@@ -125,20 +133,16 @@ def _unauthorized(detail: str = "Invalid or missing webhook credentials.") -> JS
 
 
 def _check_reindex_auth(request: Request) -> JSONResponse | None:
+    tokens = configured_api_tokens()
     secret = _webhook_secret()
-    if not secret:
+    if not tokens and not secret:
         return None
-    header_token = (
-        request.headers.get("x-crossgraph-token")
-        or request.headers.get("x-webhook-secret")
-        or ""
-    )
-    auth = request.headers.get("authorization") or ""
-    bearer = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
-    provided = header_token or bearer
-    if not provided or not _secure_equals(provided, secret):
-        return _unauthorized("Missing or invalid bearer token for /reindex.")
-    return None
+    provided = extract_operator_token(request)
+    if tokens and provided and token_matches(provided, tokens):
+        return None
+    if secret and provided and _secure_equals(provided, secret):
+        return None
+    return _unauthorized("Missing or invalid bearer token for /reindex.")
 
 
 def _verify_github_signature(body: bytes, request: Request) -> JSONResponse | None:
@@ -569,6 +573,12 @@ def explain_flow(
     )
 
 
+def create_http_app(*, transport: str = "http"):
+    """Return the Starlette app with shared API-token middleware attached."""
+    normalized = "sse" if transport.lower() == "sse" else "http"
+    return mcp.http_app(transport=normalized, middleware=api_token_middleware())
+
+
 def run_server(
     *,
     db_url: str,
@@ -579,6 +589,7 @@ def run_server(
     config: CrossGraphConfig | None = None,
     config_path: Path | None = None,
     workspace: Path | None = None,
+    allow_unauthenticated: bool = False,
 ) -> None:
     configure_runtime(
         db_url=db_url,
@@ -588,10 +599,18 @@ def run_server(
         workspace=workspace,
     )
     normalized = transport.lower()
-    if normalized in {"http", "streamable-http", "streamable_http"}:
-        mcp.run(transport="http", host=host, port=port)
-        return
-    if normalized == "sse":
-        mcp.run(transport="sse", host=host, port=port)
+    if normalized in {"http", "streamable-http", "streamable_http", "sse"}:
+        prepare_http_auth(
+            host=host,
+            allow_unauthenticated=allow_unauthenticated,
+            config_tokens=config.api_tokens if config is not None else None,
+        )
+        run_transport = "sse" if normalized == "sse" else "http"
+        mcp.run(
+            transport=run_transport,
+            host=host,
+            port=port,
+            middleware=api_token_middleware(),
+        )
         return
     mcp.run(transport="stdio")

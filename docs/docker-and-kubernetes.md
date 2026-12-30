@@ -24,6 +24,8 @@ SQLite on a named volume:
 
 ```bash
 docker run --rm -p 8080:8080 \
+  -e CROSSGRAPH_API_TOKEN=replace-me \
+  -e CROSSGRAPH_WEBHOOK_SECRET=replace-me \
   -v "$PWD/crossgraph.yaml:/workspace/crossgraph.yaml:ro" \
   -v "$PWD/repos:/workspace/repos" \
   -v "$PWD/scip:/workspace/scip:ro" \
@@ -37,7 +39,9 @@ The default command is:
 crossgraph serve --transport http --host 0.0.0.0 --port 8080 --workspace /workspace
 ```
 
-MCP: `http://localhost:8080/mcp`  
+The image binds `0.0.0.0`, so the process refuses to start unless `CROSSGRAPH_API_TOKEN` is set or you append `--allow-unauthenticated`.
+
+MCP: `http://localhost:8080/mcp` with `Authorization: Bearer replace-me`  
 Health: `http://localhost:8080/health` → `{"status": "ok"}`
 
 Point `crossgraph.yaml` repo paths at the mounted directories, for example `./repos/order-service`.
@@ -89,7 +93,7 @@ curl -sS http://127.0.0.1:8080/health
 curl -sS http://127.0.0.1:8080/ready
 ```
 
-Then connect an MCP client to `http://localhost:8080/mcp`.
+Then connect an MCP client to `http://localhost:8080/mcp`. Compose currently passes `--allow-unauthenticated` so a fresh `.env` still starts. Set `CROSSGRAPH_API_TOKEN` in `.env` and remove that flag before exposing the port beyond the local machine.
 
 Stop the stack with `docker compose down`. Add `-v` only when you intend to delete the Postgres volume.
 
@@ -99,7 +103,9 @@ Stop the stack with `docker compose down`. Add `-v` only when you intend to dele
 | --- | --- | --- |
 | `CROSSGRAPH_DB_URL` | `sqlite:////data/graph.db` in the image | Canonical SQLAlchemy URL |
 | `CROSSGRAPH_DATABASE_URL` | Compose Postgres URL | Alias used when `CROSSGRAPH_DB_URL` is unset |
-| `CROSSGRAPH_WEBHOOK_SECRET` | empty | Enables auth on `/reindex`, `/import-scip`, `/webhooks/git` |
+| `CROSSGRAPH_API_TOKEN` | empty | Bearer token for `/mcp`. Comma-separated values support rotation. Required for non-loopback binds unless `--allow-unauthenticated` is set. |
+| `CROSSGRAPH_API_TOKENS` | empty | Extra comma-separated API tokens merged with `CROSSGRAPH_API_TOKEN`. |
+| `CROSSGRAPH_WEBHOOK_SECRET` | empty | Enables HMAC / token auth on `/webhooks/git`. Also accepted on `/reindex` and `/import-scip`. Missing values log a loud warning. |
 | `PYTHONUNBUFFERED` | `1` | Unbuffered logs |
 | `CROSSGRAPH_IMAGE` | `crossgraph:local` | Compose image name |
 | `CROSSGRAPH_PORT` | `8080` | Host port published by Compose |
@@ -160,7 +166,7 @@ The Deployment runs as UID 10001, drops capabilities, and probes `/ready` and `/
 
 The handler matches `repository.name`, `repository.full_name`, `project.name`, `project.path_with_namespace`, and similar URL fields against `repos[].name` and the repo directory name, then incrementally reindexes that repository.
 
-Set `CROSSGRAPH_WEBHOOK_SECRET` in production.
+Set `CROSSGRAPH_API_TOKEN` and `CROSSGRAPH_WEBHOOK_SECRET` in production.
 
 GitHub:
 
@@ -181,7 +187,7 @@ Manual reindex:
 
 ```bash
 curl -X POST http://127.0.0.1:8080/reindex \
-  -H "Authorization: Bearer $CROSSGRAPH_WEBHOOK_SECRET" \
+  -H "Authorization: Bearer ${CROSSGRAPH_API_TOKEN:-$CROSSGRAPH_WEBHOOK_SECRET}" \
   -H "Content-Type: application/json" \
   -d '{"full": false}'
 ```
@@ -200,7 +206,9 @@ The webhook updates the graph from files already on disk. Pair it with a sidecar
 | `/ready` returns 503 | Database URL is wrong, Postgres is not reachable, or the SQLite volume is not writable by UID 10001. |
 | Scan finds zero repos | `crossgraph.yaml` paths must exist inside the container (`/workspace/repos/...` or `/repos/...`). |
 | Incremental scan re-reads every file | The checkout is not a Git repo at `repos[].path` (no `.git`), or `git` cannot read it. The image marks all directories as `safe.directory`. |
-| `POST /reindex` returns 401 | `CROSSGRAPH_WEBHOOK_SECRET` is set and the request lacks a matching Bearer / `X-Crossgraph-Token` header. |
+| HTTP server exits immediately on `0.0.0.0` | No `CROSSGRAPH_API_TOKEN` is set and `--allow-unauthenticated` was not passed. |
+| `/mcp` returns 401 | An API token is configured and the client omitted `Authorization: Bearer <token>`. |
+| `POST /reindex` returns 401 | An API token or `CROSSGRAPH_WEBHOOK_SECRET` is set and the request lacks a matching Bearer / `X-Crossgraph-Token` header. |
 | GitHub webhook returns 401 | Secret mismatch or missing `X-Hub-Signature-256`. |
 | Webhook returns `ignored` | Payload repository name does not match `crossgraph.yaml`. |
 | Compose app exits immediately | `./crossgraph.yaml` is missing; Compose bind-mounts that file. |
