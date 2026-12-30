@@ -1,0 +1,122 @@
+name: CrossGraph blast radius
+description: Comment a pull request with CrossGraph impact-diff blast radius across HTTP, Kafka, SQL, and Kubernetes boundaries.
+author: CrossGraph contributors
+branding:
+  icon: git-merge
+  color: blue
+
+inputs:
+  github-token:
+    description: Token used to create or update the sticky comment. Fork pull_request runs receive a read-only token.
+    required: false
+    default: ${{ github.token }}
+  repo:
+    description: CrossGraph repository name that owns the diff. Defaults to the GitHub repository name or the only indexed repo.
+    required: false
+    default: ""
+  workspace:
+    description: Workspace directory that contains the repositories to scan.
+    required: false
+    default: ${{ github.workspace }}
+  config:
+    description: Path to crossgraph.yaml. Optional when the workspace can be discovered.
+    required: false
+    default: ""
+  extra-repos:
+    description: Extra repositories to index, one per line as name=path or path.
+    required: false
+    default: ""
+  graph:
+    description: Path to a pre-built CrossGraph SQLite database. Skips scan when set.
+    required: false
+    default: ""
+  token-budget:
+    description: Approximate token budget for the Markdown comment.
+    required: false
+    default: "4000"
+  max-items:
+    description: Maximum boundary and repository items to list before an N-more note.
+    required: false
+    default: "25"
+  fail-on:
+    description: Optional risk threshold that fails the job after commenting (high, medium, or low).
+    required: false
+    default: ""
+  comment-mode:
+    description: update keeps one sticky comment; create always posts a new comment.
+    required: false
+    default: update
+  comment:
+    description: Post or update the pull request comment. The job summary is always written.
+    required: false
+    default: "true"
+  diff:
+    description: Optional unified diff file or string. When empty, the action computes base...head.
+    required: false
+    default: ""
+  base-sha:
+    description: Optional base commit. Defaults to the pull request base SHA.
+    required: false
+    default: ""
+  head-sha:
+    description: Optional head commit. Defaults to the pull request head SHA.
+    required: false
+    default: ""
+  max-depth:
+    description: impact-diff traversal depth.
+    required: false
+    default: "3"
+  install-from:
+    description: pypi installs the pinned CrossGraph release with uv. action installs this checkout.
+    required: false
+    default: pypi
+  crossgraph-version:
+    description: PyPI version pin. Defaults to the version packaged with this action ref.
+    required: false
+    default: ""
+
+outputs:
+  comment-path:
+    description: Path to the rendered Markdown comment.
+    value: ${{ steps.analyze.outputs.comment-path }}
+  highest-risk:
+    description: Highest impacted repository risk, if any.
+    value: ${{ steps.analyze.outputs.highest-risk }}
+  impacted-repos:
+    description: Number of impacted repositories reported by impact-diff.
+    value: ${{ steps.analyze.outputs.impacted-repos }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install uv
+      uses: astral-sh/setup-uv@v5
+      with:
+        python-version: "3.12"
+    - name: Install CrossGraph
+      shell: bash
+      env:
+        INPUT_INSTALL_FROM: ${{ inputs.install-from }}
+        INPUT_CROSSGRAPH_VERSION: ${{ inputs.crossgraph-version }}
+      run: bash "${GITHUB_ACTION_PATH}/action/install.sh"
+    - name: Analyze pull request blast radius
+      id: analyze
+      shell: bash
+      env:
+        INPUT_GITHUB_TOKEN: ${{ inputs.github-token }}
+        INPUT_REPO: ${{ inputs.repo }}
+        INPUT_WORKSPACE: ${{ inputs.workspace }}
+        INPUT_CONFIG: ${{ inputs.config }}
+        INPUT_EXTRA_REPOS: ${{ inputs.extra-repos }}
+        INPUT_GRAPH: ${{ inputs.graph }}
+        INPUT_TOKEN_BUDGET: ${{ inputs.token-budget }}
+        INPUT_MAX_ITEMS: ${{ inputs.max-items }}
+        INPUT_FAIL_ON: ${{ inputs.fail-on }}
+        INPUT_COMMENT_MODE: ${{ inputs.comment-mode }}
+        INPUT_COMMENT: ${{ inputs.comment }}
+        INPUT_DIFF: ${{ inputs.diff }}
+        INPUT_BASE_SHA: ${{ inputs.base-sha }}
+        INPUT_HEAD_SHA: ${{ inputs.head-sha }}
+        INPUT_MAX_DEPTH: ${{ inputs.max-depth }}
+        CROSSGRAPH_COMMENT_PATH: ${{ github.workspace }}/crossgraph-blast-radius.md
+      run: bash "${GITHUB_ACTION_PATH}/action/run.sh"
