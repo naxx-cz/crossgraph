@@ -290,7 +290,7 @@ def _repo_boundary_graph(store: GraphStore, repo: str) -> dict[str, Any]:
             other = nodes_by_id.get(node_id)
             if other is None:
                 continue
-            if other.kind in BOUNDARY_NODE_KINDS or other.repo:
+            if other.kind in BOUNDARY_NODE_KINDS:
                 extra_ids.add(node_id)
     for node_id in extra_ids:
         node = nodes_by_id.get(node_id)

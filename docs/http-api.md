@@ -2,7 +2,7 @@
 
 When `crossgraph serve` uses an HTTP transport, CrossGraph also serves a small read-only JSON API. The web UI uses the same routes. There are no write endpoints in this API: scanning stays on the CLI, `POST /reindex`, and git webhooks.
 
-Authentication matches `/mcp`. If `CROSSGRAPH_API_TOKEN` (or `auth.api_tokens`) is set, every `/api` route requires `Authorization: Bearer <token>`. `GET /health` and `GET /ready` stay open for probes.
+Authentication matches `/mcp`. If `CROSSGRAPH_API_TOKEN` (or `auth.api_tokens`) is set, every `/api` route requires `Authorization: Bearer <token>` or the HttpOnly UI cookie set by `/ui/login`. `GET /health` and `GET /ready` stay open for probes. The browser UI is documented in [web-ui.md](web-ui.md).
 
 ## Catalog
 

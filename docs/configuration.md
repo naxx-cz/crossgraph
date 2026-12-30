@@ -21,6 +21,7 @@ If `--config` points at a missing file, or if the loaded YAML is invalid, the CL
 | `ignore` | list of strings | `[]` | Extra directory names skipped while walking files |
 | `auth.api_token` | string | unset | Optional HTTP API token. Prefer `CROSSGRAPH_API_TOKEN` in production. |
 | `auth.api_tokens` | list of strings or comma-separated string | unset | Additional HTTP API tokens for rotation. Merged with env tokens. |
+| `ui.enabled` | boolean | `true` | Serve the read-only web UI at `/ui`. `--no-ui` or `CROSSGRAPH_UI=0` also disables it. |
 
 Example:
 
@@ -54,7 +55,8 @@ Built-in ignored directory names: `.git`, `.hg`, `.svn`, `.idea`, `.vscode`, `.v
 | --- | --- | --- |
 | `CROSSGRAPH_DB_URL` | CLI config resolution and MCP fallback | Canonical database URL. Overrides `database.url` / `db_url`. |
 | `CROSSGRAPH_DATABASE_URL` | same | Alias for `CROSSGRAPH_DB_URL`. Used when `CROSSGRAPH_DB_URL` is unset. |
-| `CROSSGRAPH_API_TOKEN` | Streamable HTTP | Bearer token for `/mcp`, `/api`, and future `/ui` routes. Comma-separated values are accepted for rotation. |
+| `CROSSGRAPH_API_TOKEN` | Streamable HTTP | Bearer token for `/mcp`, `/api`, and `/ui` routes. Comma-separated values are accepted for rotation. |
+| `CROSSGRAPH_UI` | Streamable HTTP | Set to `0`, `false`, `no`, or `off` to disable the web UI. |
 | `CROSSGRAPH_API_TOKENS` | Streamable HTTP | Extra comma-separated API tokens, merged with `CROSSGRAPH_API_TOKEN`. |
 | `CROSSGRAPH_WEBHOOK_SECRET` | Streamable HTTP | When set, protects `/webhooks/git` with GitHub HMAC or a GitLab token. Also accepted on `/reindex` and `/import-scip`. Missing values log a loud warning. |
 | `CROSSGRAPH_READONLY` | MCP fallback `get_queries()` only | `1` / `true` / `yes` opens the fallback store read-only. `crossgraph serve --readonly` is the supported way to start a read-only server. |
@@ -83,7 +85,7 @@ crossgraph impact TARGET [--depth N] [--format json|mermaid|html] [--output FILE
 crossgraph impact-diff --repo NAME [--diff TEXT_OR_FILE] [--changed-file PATH] [--git-ref RANGE] [--max-depth N] [--format json|mermaid|html] [--output FILE] [--max-items N] [--token-budget N] ...
 crossgraph orphans [--repo NAME] [--kind KIND] [--db-url URL] [--config FILE] [--workspace DIR] [--readonly]
 crossgraph explain-flow START [--target NAME] [--direction downstream|upstream|both] [--max-depth N] ...
-crossgraph serve [--db-url URL] [--config FILE] [--workspace DIR] [--transport stdio|http|streamable-http|sse] [--host HOST] [--port PORT] [--readonly] [--allow-unauthenticated]
+crossgraph serve [--db-url URL] [--config FILE] [--workspace DIR] [--transport stdio|http|streamable-http|sse] [--host HOST] [--port PORT] [--readonly] [--allow-unauthenticated] [--no-ui]
 ```
 
 Defaults: `scan --json`, `search --limit 25`, `impact --depth 5 --format json --max-items 25`, `impact-diff --max-depth 3 --format json --max-items 25`, `explain-flow --direction downstream --max-depth 5`, `serve --transport stdio --host 127.0.0.1 --port 8000`. Mermaid and HTML exports also default `--token-budget` to 4000.
@@ -110,7 +112,7 @@ Read-only snapshot mode: `crossgraph serve --readonly` opens SQLite with `immuta
 
 Available when `serve` uses `http`, `streamable-http`, `streamable_http`, or `sse`:
 
-HTTP authentication is opt-in and shared by `/mcp` and the read-only JSON API under `/api`. Set `CROSSGRAPH_API_TOKEN` (or `auth.api_tokens` in `crossgraph.yaml`) to require `Authorization: Bearer <token>`. Multiple comma-separated tokens are accepted so a replacement token can overlap with the previous one.
+HTTP authentication is opt-in and shared by `/mcp`, the read-only JSON API under `/api`, and the web UI at `/ui`. Set `CROSSGRAPH_API_TOKEN` (or `auth.api_tokens` in `crossgraph.yaml`) to require `Authorization: Bearer <token>`. Multiple comma-separated tokens are accepted so a replacement token can overlap with the previous one. Browser users can sign in at `/ui/login`; the UI stores the token in an HttpOnly cookie. API clients should keep sending the Bearer header.
 
 `GET /health` and `GET /ready` stay unauthenticated for probes. `POST /webhooks/git` keeps GitHub HMAC / GitLab token checks and does not require the MCP API token.
 
@@ -124,6 +126,9 @@ If the HTTP server binds a non-loopback host with no API token, CrossGraph refus
 | `GET /ready` | none; JSON `{"status": "ready", "repos": <n>}` |
 | MCP `/mcp` | `Authorization: Bearer <api token>` when an API token is configured |
 | `GET /api`, `/api/repos`, `/api/graph`, `/api/search`, `/api/nodes/{id}`, `/api/blast-radius` | same as `/mcp`; read-only JSON API documented in [http-api.md](http-api.md) |
+| `GET /ui` | same as `/mcp`; unauthenticated browsers are redirected to `/ui/login`. Documented in [web-ui.md](web-ui.md) |
+| `GET`/`POST /ui/login` | none for the form; a valid token sets an HttpOnly cookie |
+| `GET /ui/static/*` | none; CSS, JavaScript, and vendored Cytoscape.js |
 | `POST /reindex` | API token, or `CROSSGRAPH_WEBHOOK_SECRET` via Bearer / `X-Crossgraph-Token` / `X-Webhook-Secret` |
 | `POST /import-scip` | same as `/reindex` |
 | `POST /webhooks/git` | GitHub `X-Hub-Signature-256`; GitLab `X-Gitlab-Token`; otherwise the `/reindex` token headers |

@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in · CrossGraph</title>
+  <link rel="icon" href="/ui/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/ui/static/ui.css">
+</head>
+<body class="login-body">
+  <main class="login-card">
+    <p class="eyebrow">CrossGraph</p>
+    <h1>Sign in to the graph UI</h1>
+    <p class="lede">This server requires the same API token used for <code>/mcp</code> and <code>/api</code>. The token is stored in an HttpOnly cookie so page scripts cannot read it.</p>
+    {% if error %}
+    <p class="error" role="alert">{{ error }}</p>
+    {% endif %}
+    <form method="post" action="/ui/login" autocomplete="off">
+      <label for="token">API token</label>
+      <input id="token" name="token" type="password" required autofocus>
+      <button type="submit">Continue</button>
+    </form>
+  </main>
+</body>
+</html>

@@ -104,6 +104,7 @@ def test_api_graph_repo_level_and_drill_down(tmp_path: Path, monkeypatch) -> Non
     assert drilled["level"] == "boundary"
     assert drilled["repo"] == "frontend"
     assert any(node["kind"] == "http_client_call" for node in drilled["nodes"])
+    assert all(node["kind"] not in {"file", "symbol", "repository"} for node in drilled["nodes"])
     assert missing.status_code == 404
 
 
