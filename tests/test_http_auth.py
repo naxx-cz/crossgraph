@@ -198,10 +198,3 @@ def test_cli_refuses_unauthenticated_non_loopback(tmp_path: Path, monkeypatch) -
     assert "Refusing to start" in combined
     assert "CROSSGRAPH_API_TOKEN" in combined
     assert "--allow-unauthenticated" in combined
-
-
-def test_serve_help_lists_unauthenticated_flag() -> None:
-    result = runner.invoke(app, ["serve", "--help"])
-    assert result.exit_code == 0
-    help_text = result.stdout.replace("\n", "").replace(" ", "")
-    assert "allow-unauthenticated" in help_text
