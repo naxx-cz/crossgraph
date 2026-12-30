@@ -614,3 +614,8 @@ def run_server(
         )
         return
     mcp.run(transport="stdio")
+
+
+from crossgraph.http_api import register_http_api  # noqa: E402
+
+register_http_api(mcp)

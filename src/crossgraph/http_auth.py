@@ -1,4 +1,4 @@
-"""Shared HTTP authentication for MCP, webhooks, and future UI/API routes."""
+"""Shared HTTP authentication for MCP, webhooks, JSON API, and UI routes."""
 
 from __future__ import annotations
 
@@ -123,7 +123,7 @@ def check_api_token(request: Request, tokens: Sequence[str] | None = None) -> JS
 
 
 class ApiTokenMiddleware:
-    """Enforce bearer tokens on /mcp and future /ui or JSON API routes.
+    """Enforce bearer tokens on /mcp, /api, and /ui routes.
 
     Health probes stay open. Git webhook delivery stays on HMAC / GitLab token
     checks so GitHub and GitLab do not need the MCP API token.
