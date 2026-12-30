@@ -3,4 +3,4 @@
 from crossgraph.models import Edge, EdgeKind, Node, NodeKind
 
 __all__ = ["Edge", "EdgeKind", "Node", "NodeKind", "__version__"]
-__version__ = "0.2.0"
+__version__ = "0.3.0"
