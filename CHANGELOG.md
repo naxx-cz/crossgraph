@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+## [0.4.1](https://github.com/naxx-cz/crossgraph/compare/v0.4.0...v0.4.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* link newly added SQL migrations to consuming services ([#31](https://github.com/naxx-cz/crossgraph/issues/31)) ([0fe2b46](https://github.com/naxx-cz/crossgraph/commit/0fe2b4609d0ae86081392d3b2682cb48711701b5))
+
+
+### Performance Improvements
+
+* relink only affected edges after incremental scans ([#34](https://github.com/naxx-cz/crossgraph/issues/34)) ([a7087be](https://github.com/naxx-cz/crossgraph/commit/a7087be611b7a83fa7b66673a235e5a8c5633a56))
+
 ## [0.4.0](https://github.com/naxx-cz/crossgraph/compare/v0.3.0...v0.4.0) (2026-12-30)
 
 
