@@ -16,6 +16,7 @@ After CrossGraph is published to PyPI:
 
 ```bash
 uvx crossgraph --help
+uvx crossgraph --version
 uvx crossgraph init
 ```
 

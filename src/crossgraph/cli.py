@@ -8,7 +8,13 @@ from typing import Any
 
 import typer
 
-from crossgraph.config import default_config_yaml, load_config
+from crossgraph import package_version
+from crossgraph.config import (
+    ConfigError,
+    CrossGraphConfig,
+    default_config_yaml,
+    load_config,
+)
 from crossgraph.diagram import (
     export_blast,
     export_impact,
@@ -25,6 +31,35 @@ app = typer.Typer(
     help="Multi-repo code and system graph engine for AI coding agents.",
     no_args_is_help=True,
 )
+
+
+def _version_callback(value: bool) -> None:
+    if value:
+        typer.echo(f"crossgraph {package_version()}")
+        raise typer.Exit()
+
+
+@app.callback()
+def _root(
+    version: bool = typer.Option(
+        False,
+        "--version",
+        "-V",
+        callback=_version_callback,
+        is_eager=True,
+        help="Show the installed CrossGraph version and exit.",
+    ),
+) -> None:
+    """Multi-repo code and system graph engine for AI coding agents."""
+    del version
+
+
+def _load_config(config_path: Path | None, workspace: Path | None) -> CrossGraphConfig:
+    try:
+        return load_config(config_path=config_path, workspace=workspace)
+    except ConfigError as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(code=1) from None
 
 
 def _print(data: Any, *, as_json: bool) -> None:
@@ -56,7 +91,7 @@ def _load_queries(
     *,
     readonly: bool = False,
 ) -> QueryService:
-    config = load_config(config_path=config_path, workspace=workspace)
+    config = _load_config(config_path, workspace)
     store = open_store(config.resolved_db_url(db_url, readonly=readonly), readonly=readonly)
     return QueryService(store)
 
@@ -93,7 +128,7 @@ def scan(
     """Scan repositories and persist the unified graph."""
     from crossgraph.scanner import reindex_workspace
 
-    loaded = load_config(config_path=config, workspace=workspace.resolve())
+    loaded = _load_config(config, workspace.resolve())
     try:
         outcome = reindex_workspace(
             config=loaded,
@@ -140,7 +175,7 @@ def import_scip(
     """Import a SCIP index and persist compiler-grade symbol edges."""
     from crossgraph.scip.importer import import_scip_path
 
-    loaded = load_config(config_path=config, workspace=workspace.resolve())
+    loaded = _load_config(config, workspace.resolve())
     store = open_store(loaded.resolved_db_url(db_url), readonly=False)
     try:
         results = import_scip_path(store, path, repo_name=repo, config=loaded)
@@ -322,7 +357,7 @@ def serve(
     ),
 ) -> None:
     """Start the CrossGraph MCP server."""
-    loaded = load_config(config_path=config, workspace=workspace.resolve())
+    loaded = _load_config(config, workspace.resolve())
     run_server(
         db_url=loaded.resolved_db_url(db_url, readonly=readonly),
         transport=transport,
