@@ -9,13 +9,13 @@
     "id": "1503657122"
   },
   "websiteUrl": "https://github.com/naxx-cz/crossgraph",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "packages": [
     {
       "registryType": "pypi",
       "registryBaseUrl": "https://pypi.org",
       "identifier": "crossgraph",
-      "version": "0.4.1",
+      "version": "0.5.0",
       "runtimeHint": "uvx",
       "transport": {
         "type": "stdio"
@@ -51,7 +51,7 @@
     },
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/naxx-cz/crossgraph:0.4.1",
+      "identifier": "ghcr.io/naxx-cz/crossgraph:0.5.0",
       "runtimeHint": "docker",
       "transport": {
         "type": "stdio"
