@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+## [0.7.0](https://github.com/naxx-cz/crossgraph/compare/v0.6.1...v0.7.0) (2026-12-31)
+
+
+### Features
+
+* add Jakarta EE JAX-RS, servlet, JMS and EJB timer extraction ([#56](https://github.com/naxx-cz/crossgraph/issues/56)) ([bc5b920](https://github.com/naxx-cz/crossgraph/commit/bc5b920207630edf447707d8e3dfbe4fe806a288))
+* add Micronaut HTTP, messaging and data extraction ([#54](https://github.com/naxx-cz/crossgraph/issues/54)) ([eb8ab84](https://github.com/naxx-cz/crossgraph/commit/eb8ab842c9e19526e6150670dc827ece8a1e6db6))
+* add Quarkus REST, messaging and Panache extraction ([#55](https://github.com/naxx-cz/crossgraph/issues/55)) ([631d254](https://github.com/naxx-cz/crossgraph/commit/631d254968a2f323a23628badefd64cb6b3c1dd4))
+* complete Spring JPA, JDBC and scheduling extraction ([#53](https://github.com/naxx-cz/crossgraph/issues/53)) ([17b3686](https://github.com/naxx-cz/crossgraph/commit/17b368639313edcc917ad009dc61ee782c5699b7))
+* complete Spring Kafka, JMS and RabbitMQ extraction ([#52](https://github.com/naxx-cz/crossgraph/issues/52)) ([785cefc](https://github.com/naxx-cz/crossgraph/commit/785cefc7fddb65c424e74b9f8937f75df1b1f286))
+* complete Spring web and OpenFeign HTTP extraction ([#50](https://github.com/naxx-cz/crossgraph/issues/50)) ([e292126](https://github.com/naxx-cz/crossgraph/commit/e2921264b53eab3b151b4a903f2afe933afaa5f1))
+
 ## [0.6.1](https://github.com/naxx-cz/crossgraph/compare/v0.6.0...v0.6.1) (2026-12-31)
 
 
