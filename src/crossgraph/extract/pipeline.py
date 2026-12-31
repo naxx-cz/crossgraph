@@ -15,6 +15,7 @@ from crossgraph.extract.http import extract_http
 from crossgraph.extract.infra import extract_infra, is_infra_file
 from crossgraph.extract.jpa import extract_orm_tables
 from crossgraph.extract.jvm.messaging import extract_jvm_messaging
+from crossgraph.extract.jvm.scheduling import extract_spring_scheduling
 from crossgraph.extract.jvm.sql import extract_jvm_sql
 from crossgraph.extract.languages import extract_language, language_for_path
 from crossgraph.extract.messaging import extract_deep_messaging, extract_messaging
@@ -85,6 +86,7 @@ def extract_file(ctx: FileContext) -> Extraction:
     result.extend(extract_deep_messaging(ctx))
     result.extend(extract_jvm_messaging(ctx))
     result.extend(extract_orm_tables(ctx))
+    result.extend(extract_spring_scheduling(ctx))
     result.extend(extract_rpc(ctx))
     result.extend(extract_openapi(ctx))
     result.extend(extract_web(ctx))
@@ -154,7 +156,9 @@ def is_indexable_file(path: Path, relative: str) -> bool:
     return suffix in {".yml", ".yaml", ".properties"}
 
 
-def list_indexable_files(repo: RepoConfig, ignore: list[str] | None = None) -> list[tuple[Path, str]]:
+def list_indexable_files(
+    repo: RepoConfig, ignore: list[str] | None = None
+) -> list[tuple[Path, str]]:
     if not repo.path.exists():
         return []
     files: list[tuple[Path, str]] = []

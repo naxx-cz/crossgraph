@@ -26,6 +26,7 @@ FORWARD_EDGES = {
     EdgeKind.SNS_PUBLISHES,
     EdgeKind.SQL_WRITES,
     EdgeKind.SQL_DEFINES,
+    EdgeKind.SCHEDULES,
     EdgeKind.REDIS_WRITES,
     EdgeKind.REDIS_PUBLISHES,
     EdgeKind.MONGO_WRITES,

@@ -66,6 +66,7 @@ EDGE_LABELS = {
     "JMS_CONSUMES": "JMS",
     "SQL_READS": "SQL table",
     "SQL_WRITES": "SQL table",
+    "SCHEDULES": "scheduled job",
     "SQL_DEFINES": "SQL table",
     "SQL_REFERENCES": "SQL table",
     "DEPENDS_ON": "K8s",

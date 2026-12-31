@@ -18,6 +18,7 @@ NODE_KIND_ORDER = {
     "kafka_topic": 0,
     "jms_destination": 0,
     "db_table": 0,
+    "scheduled_job": 0,
     "rabbitmq_queue": 0,
     "rabbitmq_exchange": 0,
     "nats_subject": 0,
@@ -49,6 +50,7 @@ NODE_KIND_ORDER = {
 BOUNDARY_EDGE_PREFIXES = (
     "HTTP_",
     "SQL_",
+    "SCHEDULES",
     "KAFKA_",
     "JMS_",
     "RABBITMQ_",

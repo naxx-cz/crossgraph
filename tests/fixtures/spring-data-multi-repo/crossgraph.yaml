@@ -1,0 +1,8 @@
+name: spring-data
+repos:
+  - name: schema-service
+    path: ./schema-service
+  - name: catalog-service
+    path: ./catalog-service
+database:
+  url: sqlite:///./.crossgraph/graph.db

@@ -20,6 +20,7 @@ KIND_HEADINGS = {
     "kafka_topic": "Kafka topics",
     "jms_destination": "JMS destinations",
     "db_table": "SQL tables",
+    "scheduled_job": "Scheduled jobs",
     "k8s_service": "Kubernetes services",
     "infra_service": "Infrastructure services",
     "rabbitmq_queue": "RabbitMQ queues",

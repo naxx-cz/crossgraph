@@ -8,11 +8,11 @@ from crossgraph.extract.base import Extraction, FileContext
 from crossgraph.extract.sql import extract_sql_snippets
 
 SQL_ANNOTATIONS = re.compile(
-    r"""@(?:Query|Select|Insert|Update|Delete|NamedQuery)\s*\(\s*(?:(?:value|query|sql)\s*=\s*)?[\"'](?P<sql>[^\"']+)[\"']""",
+    r"""@(?:Query|Select|Insert|Update|Delete|NamedQuery)\s*\(\s*(?:(?:value|query|sql)\s*=\s*)?(?:\"\"\"(?P<block>[\s\S]*?)\"\"\"|[\"'](?P<sql>[^\"']+)[\"'])""",
 )
 JDBC_CALL = re.compile(
-    r"""(?:jdbcTemplate|JdbcTemplate|jdbcClient|JdbcClient|entityManager|EntityManager|dbClient|DbClient)"""
-    r"""\s*\.\s*(?:query|update|sql|createNativeQuery|createQuery|createDmlStatement|dml|execute)\s*\(\s*[\"'](?P<sql>[^\"']+)[\"']""",
+    r"""(?:namedParameterJdbcTemplate|NamedParameterJdbcTemplate|jdbcTemplate|JdbcTemplate|jdbcClient|JdbcClient|entityManager|EntityManager|dbClient|DbClient)"""
+    r"""\s*\.\s*(?:query|queryForObject|queryForList|update|sql|createNativeQuery|createQuery|createDmlStatement|dml|execute)\s*\(\s*(?:\"\"\"(?P<block>[\s\S]*?)\"\"\"|[\"'](?P<sql>[^\"']+)[\"'])""",
 )
 HELIDON_SQL = re.compile(
     r"""\.\s*(?:query|createQuery|createDmlStatement|dml)\s*\(\s*[\"'](?P<sql>[^\"']+)[\"']""",
@@ -34,7 +34,7 @@ def extract_jvm_sql(ctx: FileContext) -> Extraction:
         patterns.append(HELIDON_SQL)
     for pattern in patterns:
         for match in pattern.finditer(source):
-            sql = _sanitize_sql(match.group("sql"))
+            sql = _sanitize_sql(match.group("sql") or match.groupdict().get("block") or "")
             line = source[: match.start()].count("\n") + 1
             snippets.append((sql, line))
     return extract_sql_snippets(ctx, snippets)

@@ -1,0 +1,4 @@
+CREATE TABLE order_item (
+    id BIGINT PRIMARY KEY,
+    sku VARCHAR(64) NOT NULL
+);

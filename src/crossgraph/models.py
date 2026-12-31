@@ -14,6 +14,7 @@ class NodeKind(StrEnum):
     HTTP_ENDPOINT = "http_endpoint"
     HTTP_CLIENT_CALL = "http_client_call"
     DB_TABLE = "db_table"
+    SCHEDULED_JOB = "scheduled_job"
     KAFKA_TOPIC = "kafka_topic"
     JMS_DESTINATION = "jms_destination"
     RABBITMQ_QUEUE = "rabbitmq_queue"
@@ -56,6 +57,7 @@ class EdgeKind(StrEnum):
     HTTP_CALLS = "HTTP_CALLS"
     SQL_READS = "SQL_READS"
     SQL_WRITES = "SQL_WRITES"
+    SCHEDULES = "SCHEDULES"
     KAFKA_PRODUCES = "KAFKA_PRODUCES"
     KAFKA_CONSUMES = "KAFKA_CONSUMES"
     JMS_SENDS = "JMS_SENDS"
@@ -125,6 +127,7 @@ BOUNDARY_EDGES = frozenset(
         EdgeKind.HTTP_CALLS,
         EdgeKind.SQL_READS,
         EdgeKind.SQL_WRITES,
+        EdgeKind.SCHEDULES,
         EdgeKind.KAFKA_PRODUCES,
         EdgeKind.KAFKA_CONSUMES,
         EdgeKind.JMS_SENDS,
