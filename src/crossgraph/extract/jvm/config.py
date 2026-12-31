@@ -111,7 +111,10 @@ def _parse_properties(text: str) -> dict[str, str]:
             key, value = line.split(":", 1)
         else:
             continue
-        values[key.strip()] = value.strip().strip("'\"")
+        cleaned = key.strip()
+        if cleaned.startswith("%"):
+            continue
+        values[cleaned] = value.strip().strip("'\"")
     return values
 
 
@@ -128,7 +131,10 @@ def _flatten_yaml(text: str) -> dict[str, str]:
 def _flatten(value: Any, prefix: str, out: dict[str, str]) -> None:
     if isinstance(value, dict):
         for key, child in value.items():
-            next_prefix = f"{prefix}.{key}" if prefix else str(key)
+            key_text = str(key)
+            if key_text.startswith("%"):
+                continue
+            next_prefix = f"{prefix}.{key_text}" if prefix else key_text
             _flatten(child, next_prefix, out)
         return
     if prefix:
@@ -151,7 +157,12 @@ def _bindings_from_values(values: dict[str, str]) -> dict[str, ChannelBinding]:
         connector = (attrs.get("connector") or "").lower()
         if attrs.get("topic") or "kafka" in connector:
             broker, kind = "kafka", "topic" if attrs.get("topic") else "channel"
-        elif attrs.get("queue") or attrs.get("address") or "rabbit" in connector:
+        elif (
+            attrs.get("queue")
+            or attrs.get("address")
+            or "rabbit" in connector
+            or "amqp" in connector
+        ):
             broker, kind = (
                 "rabbitmq",
                 "queue" if attrs.get("queue") or attrs.get("address") else "channel",

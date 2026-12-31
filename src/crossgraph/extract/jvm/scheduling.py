@@ -21,7 +21,7 @@ METHOD_AFTER = re.compile(
     r"""(?:public|protected|private|static|\s)+[\w.<>,\[\]?]+\s+(?P<name>[A-Za-z_][\w]*)\s*\("""
 )
 NAMED_ARG = re.compile(
-    r"""(?P<key>cron|fixedRate|fixedDelay|fixedRateString|fixedDelayString)\s*=\s*[\"']?(?P<value>[^,\"'\s]+)"""
+    r"""(?P<key>cron|every|fixedRate|fixedDelay|fixedRateString|fixedDelayString)\s*=\s*(?:[\"'](?P<value>[^\"']+)[\"']|(?P<bare>[^,\"'\s]+))"""
 )
 SQL_LITERAL = re.compile(
     r"""[\"'](?P<sql>(?:SELECT|INSERT|UPDATE|DELETE)\b[^\"']+)[\"']""", re.IGNORECASE
@@ -49,13 +49,11 @@ def extract_spring_scheduling(ctx: FileContext) -> Extraction:
         args = match.group("args")
         method = _following_method(source, match.end())
         name = method or f"scheduled_{match.start()}"
-        extra = {
-            "framework": "micronaut-scheduling"
-            if "io.micronaut.scheduling" in source
-            else "spring-scheduling"
-        }
+        extra = {"framework": _scheduling_framework(source)}
         for named in NAMED_ARG.finditer(args):
-            extra[named.group("key")] = resolve_placeholders(named.group("value"), properties)
+            extra[named.group("key")] = resolve_placeholders(
+                named.group("value") or named.group("bare") or "", properties
+            )
         body = _method_body(source, match.end())
         jobs.append((name, source[: match.start()].count("\n") + 1, extra, body))
 
@@ -130,6 +128,14 @@ def extract_spring_scheduling(ctx: FileContext) -> Extraction:
             if isinstance(targets, list) and match.group("target") not in targets:
                 targets.append(match.group("target"))
     return result
+
+
+def _scheduling_framework(source: str) -> str:
+    if "io.quarkus.scheduler" in source:
+        return "quarkus-scheduler"
+    if "io.micronaut.scheduling" in source:
+        return "micronaut-scheduling"
+    return "spring-scheduling"
 
 
 def _following_method(source: str, index: int) -> str:
