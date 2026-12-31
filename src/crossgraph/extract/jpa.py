@@ -34,7 +34,7 @@ SQLALCHEMY_TABLE = re.compile(r"""Table\(\s*[\"'](?P<table>[^\"']+)[\"']""")
 CLASS_NAME = re.compile(r"\b(?:class|record|interface)\s+([A-Za-z_][\w]*)")
 REPOSITORY = re.compile(
     r"""(?:JpaRepository|CrudRepository|PagingAndSortingRepository|ListCrudRepository|"""
-    r"""ListPagingAndSortingRepository|ReactiveCrudRepository)\s*<\s*([A-Za-z_][\w.]*)"""
+    r"""ListPagingAndSortingRepository|ReactiveCrudRepository|PanacheRepository(?:Base)?)\s*<\s*([A-Za-z_][\w.]*)"""
 )
 JPQL_ENTITY = re.compile(r"""\b(?:from|join|update|into)\s+([A-Za-z_][\w]*)""", re.IGNORECASE)
 QUERY_ANN = re.compile(
@@ -106,9 +106,16 @@ def load_entity_tables(repo_root: Path) -> dict[str, str]:
         class_match = CLASS_NAME.search(source)
         if not class_match:
             continue
-        tables = (
-            _jpa_tables(source) if JAVA_ENTITY.search(source) else _spring_data_jdbc_tables(source)
-        )
+        if JAVA_ENTITY.search(source) or PANACHE_ENTITY.search(source):
+            tables = (
+                _jpa_tables(source)
+                if JAVA_ENTITY.search(source)
+                else [
+                    (camel_to_snake(match.group(1)), 1) for match in PANACHE_ENTITY.finditer(source)
+                ]
+            )
+        else:
+            tables = _spring_data_jdbc_tables(source)
         if tables:
             mapping[class_match.group(1)] = tables[0][0]
     return mapping
