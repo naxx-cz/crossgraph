@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -31,13 +32,55 @@ class ChannelBinding:
 
 
 def load_messaging_config(repo_root: Path) -> dict[str, ChannelBinding]:
+    return _bindings_from_values(load_application_properties(repo_root))
+
+
+def load_application_properties(repo_root: Path) -> dict[str, str]:
+    """Load flattened Spring / MicroProfile keys from application config files."""
     values: dict[str, str] = {}
     for directory in CONFIG_DIRS:
         for name in CONFIG_NAMES:
             path = repo_root / directory / name
             if path.is_file():
                 values.update(_read_config_file(path))
-    return _bindings_from_values(values)
+    return _resolve_property_refs(values)
+
+
+def _resolve_property_refs(values: dict[str, str]) -> dict[str, str]:
+    resolved = dict(values)
+    for _ in range(4):
+        changed = False
+        for key, value in list(resolved.items()):
+            next_value = resolve_placeholders(value, resolved, keep_unresolved=True)
+            if next_value != value:
+                resolved[key] = next_value
+                changed = True
+        if not changed:
+            break
+    return resolved
+
+
+_PLACEHOLDER = re.compile(r"\$\{([^}:]+)(?::([^}]*))?\}")
+
+
+def resolve_placeholders(
+    value: str,
+    properties: dict[str, str],
+    *,
+    keep_unresolved: bool = True,
+) -> str:
+    """Replace ``${key}`` / ``${key:default}`` from application properties."""
+
+    def replace(match: re.Match[str]) -> str:
+        key = match.group(1).strip()
+        default = match.group(2)
+        if key in properties:
+            return properties[key]
+        if default is not None:
+            return default
+        return match.group(0) if keep_unresolved else ""
+
+    return _PLACEHOLDER.sub(replace, value)
 
 
 def resolve_channel(
@@ -104,17 +147,15 @@ def _bindings_from_values(values: dict[str, str]) -> dict[str, ChannelBinding]:
             channels.setdefault(channel, {})[attr] = value
     bindings: dict[str, ChannelBinding] = {}
     for channel, attrs in channels.items():
-        destination = (
-            attrs.get("topic")
-            or attrs.get("queue")
-            or attrs.get("address")
-            or channel
-        )
+        destination = attrs.get("topic") or attrs.get("queue") or attrs.get("address") or channel
         connector = (attrs.get("connector") or "").lower()
         if attrs.get("topic") or "kafka" in connector:
             broker, kind = "kafka", "topic" if attrs.get("topic") else "channel"
         elif attrs.get("queue") or attrs.get("address") or "rabbit" in connector:
-            broker, kind = "rabbitmq", "queue" if attrs.get("queue") or attrs.get("address") else "channel"
+            broker, kind = (
+                "rabbitmq",
+                "queue" if attrs.get("queue") or attrs.get("address") else "channel",
+            )
         else:
             broker, kind = "kafka", "channel"
         bindings[channel] = ChannelBinding(

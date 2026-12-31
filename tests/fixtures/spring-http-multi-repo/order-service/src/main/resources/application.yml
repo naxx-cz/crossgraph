@@ -1,0 +1,4 @@
+api:
+  prefix: /api
+catalog:
+  url: http://catalog-service:8080

@@ -46,6 +46,7 @@ def test_path_normalization() -> None:
     assert normalize_path("/api/orders/{id}") == "/api/orders/{}"
     assert normalize_path("/api/orders/:id") == "/api/orders/{}"
     assert normalize_path("/api/orders/${id}") == "/api/orders/{}"
+    assert normalize_path("/${api.prefix}/orders") == "/${api.prefix}/orders"
     assert paths_match("/api/orders/${id}", "/api/orders/{id}")
     assert paths_match("/api/inventory/sku-1", "/api/inventory/{}")
     assert not paths_match("/api/inventory/sku-1", "/api/inventory")

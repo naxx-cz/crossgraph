@@ -147,7 +147,7 @@ Indexed languages / file types: Python, JavaScript, TypeScript / TSX, Java, Kotl
 
 | Framework | HTTP server | HTTP client | Messaging | DB / SQL |
 | --- | --- | --- | --- | --- |
-| Spring Boot | `@RestController`, `@RequestMapping`, `@GetMapping`… | `@FeignClient`, `RestTemplate` / `WebClient` | `@KafkaListener`, `KafkaTemplate`, `@RabbitListener`, `RabbitTemplate` | JPA `@Entity` / `@Table`, `@Query` |
+| Spring Boot | `@RestController` / `@Controller`, class- and method-level `@RequestMapping` (path arrays, `method`), `@GetMapping` / `@PostMapping` / `@PutMapping` / `@PatchMapping` / `@DeleteMapping`, `${property}` placeholders from `application.yml` / `application.properties`, `server.servlet.context-path`, WebFlux `RouterFunctions` | `@FeignClient` (`name` / `value` / `url` / `path`), `@HttpExchange` / `@GetExchange`…, `RestTemplate`, `WebClient`, Spring 6 `RestClient` | `@KafkaListener`, `KafkaTemplate`, `@RabbitListener`, `RabbitTemplate` | JPA `@Entity` / `@Table`, `@Query` |
 | Micronaut | `@Controller` + HTTP method annotations | `@Client`, `HttpClient.exchange/retrieve` | `@KafkaListener` / `@KafkaClient`, `@RabbitListener` / `@RabbitClient` | `@MappedEntity`, JDBC `@Query` |
 | Quarkus / Jakarta REST | `@Path` + `@GET`…`@OPTIONS` | `@RegisterRestClient`, `RestClientBuilder` / `ClientBuilder` | SmallRye `@Incoming` / `@Outgoing` / `@Channel` | Hibernate / Panache, `@NamedQuery` |
 | Helidon MP | Jakarta REST | MicroProfile Rest Client | MicroProfile Reactive Messaging | JPA |
@@ -173,4 +173,4 @@ FastAPI / Starlette, Flask, Django / DRF, `requests` / `httpx` / `aiohttp`, SQLA
 
 Flyway, Liquibase XML / YAML / SQL, Prisma, TypeORM, Drizzle. Kubernetes, Helm, Docker Compose, and properties wiring. Flowable, Camunda 7, Activiti, Camunda 8 / Zeebe, DMN 1.1+. Maven, Gradle, npm, Go modules, `pyproject.toml`, NuGet. WSDL / XSD, JAX-WS, Spring-WS, Apache CXF, WCF, Avro, JSON Schema. Redis, MongoDB, Elasticsearch, S3 across the languages above.
 
-HTTP paths normalize `{id}`, `:id`, `[id]`, and `${id}` to `{}` so clients and servers can link across repositories. A concrete segment such as `sku-1` also matches a `{}` route parameter. Cross-repo links record the matching rule, a confidence score, and source evidence.
+HTTP paths normalize `{id}`, `:id`, `[id]`, and `${id}` to `{}` so clients and servers can link across repositories. Unresolved Spring property placeholders such as `${api.prefix}` stay intact. A concrete segment such as `sku-1` also matches a `{}` route parameter. Cross-repo links record the matching rule, a confidence score, and source evidence.
