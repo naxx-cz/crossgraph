@@ -11,27 +11,8 @@ jobs:
   conventional-title:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v7
       - name: Check Conventional Commit title
         env:
           TITLE: ${{ github.event.pull_request.title }}
-        run: |
-          python3 - <<'PY'
-          import os
-          import re
-          import sys
-
-          title = os.environ["TITLE"].strip()
-          pattern = re.compile(
-              r"^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)"
-              r"(\([a-z0-9._/-]+\))?!?: .+"
-          )
-          if not pattern.match(title):
-              print(
-                  "PR title must follow Conventional Commits, "
-                  "for example: feat: add scan filter",
-                  file=sys.stderr,
-              )
-              print(f"Got: {title!r}", file=sys.stderr)
-              raise SystemExit(1)
-          print(f"PR title is a Conventional Commit: {title}")
-          PY
+        run: bash scripts/check-pr-title.sh
