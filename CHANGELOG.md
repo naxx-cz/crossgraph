@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## [0.6.1](https://github.com/naxx-cz/crossgraph/compare/v0.6.0...v0.6.1) (2026-12-31)
+
+
+### Documentation
+
+* add agent skills for local checks and releases ([#43](https://github.com/naxx-cz/crossgraph/issues/43)) ([1a3cdbf](https://github.com/naxx-cz/crossgraph/commit/1a3cdbf1a99372ab746a2e9042008ed6d9072875))
+
 ## [0.6.0](https://github.com/naxx-cz/crossgraph/compare/v0.5.0...v0.6.0) (2026-12-30)
 
 
