@@ -17,6 +17,7 @@ from crossgraph.extract.jvm.config import (
     resolve_channel,
     resolve_placeholders,
 )
+from crossgraph.extract.jvm.jakarta_jms import extract_jakarta_jms
 from crossgraph.extract.jvm.spring_messaging import extract_spring_messaging
 from crossgraph.ids import (
     file_id,
@@ -38,6 +39,7 @@ def extract_jvm_messaging(ctx: FileContext) -> Extraction:
         return result
     _extract_micronaut_messaging(ctx, result)
     _extract_smallrye_messaging(ctx, result)
+    extract_jakarta_jms(ctx, result)
     result.extend(extract_spring_messaging(ctx))
     return result
 

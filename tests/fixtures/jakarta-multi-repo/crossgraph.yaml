@@ -1,0 +1,10 @@
+name: jakarta-spring-quarkus
+repos:
+  - name: spring-orders
+    path: ./spring-orders
+  - name: quarkus-catalog
+    path: ./quarkus-catalog
+  - name: jakarta-billing
+    path: ./jakarta-billing
+database:
+  url: sqlite:///./.crossgraph/graph.db

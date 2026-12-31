@@ -11,6 +11,7 @@ from crossgraph.ids import file_id, scheduled_job_id
 from crossgraph.models import Edge, EdgeKind, Node, NodeKind
 
 SCHEDULED = re.compile(r"""@Scheduled\s*\(\s*(?P<args>[^)]*)\)""")
+EJB_SCHEDULE = re.compile(r"""@Schedule(?!d)\s*(?:\(\s*(?P<args>[^)]*)\))?""")
 SCHEDULER_LOCK = re.compile(
     r"""@SchedulerLock\s*\(\s*(?:(?:name|value)\s*=\s*)?[\"'](?P<name>[^\"']+)[\"']"""
 )
@@ -22,6 +23,9 @@ METHOD_AFTER = re.compile(
 )
 NAMED_ARG = re.compile(
     r"""(?P<key>cron|every|fixedRate|fixedDelay|fixedRateString|fixedDelayString)\s*=\s*(?:[\"'](?P<value>[^\"']+)[\"']|(?P<bare>[^,\"'\s]+))"""
+)
+EJB_NAMED_ARG = re.compile(
+    r"""(?P<key>second|minute|hour|dayOfMonth|month|dayOfWeek|year|timezone|info)\s*=\s*(?:[\"'](?P<value>[^\"']+)[\"']|(?P<bare>[^,\"'\s]+))"""
 )
 SQL_LITERAL = re.compile(
     r"""[\"'](?P<sql>(?:SELECT|INSERT|UPDATE|DELETE)\b[^\"']+)[\"']""", re.IGNORECASE
@@ -38,7 +42,7 @@ def extract_spring_scheduling(ctx: FileContext) -> Extraction:
     source = ctx.source
     if not any(
         token in source
-        for token in ("@Scheduled", "@SchedulerLock", "org.quartz", "implements Job")
+        for token in ("@Scheduled", "@Schedule", "@SchedulerLock", "org.quartz", "implements Job")
     ):
         return result
     owner = file_id(ctx.repo, ctx.relative_path)
@@ -51,6 +55,18 @@ def extract_spring_scheduling(ctx: FileContext) -> Extraction:
         name = method or f"scheduled_{match.start()}"
         extra = {"framework": _scheduling_framework(source)}
         for named in NAMED_ARG.finditer(args):
+            extra[named.group("key")] = resolve_placeholders(
+                named.group("value") or named.group("bare") or "", properties
+            )
+        body = _method_body(source, match.end())
+        jobs.append((name, source[: match.start()].count("\n") + 1, extra, body))
+
+    for match in EJB_SCHEDULE.finditer(source):
+        args = match.group("args") or ""
+        method = _following_method(source, match.end())
+        name = method or f"ejb_schedule_{match.start()}"
+        extra = {"framework": "ejb-timer"}
+        for named in EJB_NAMED_ARG.finditer(args):
             extra[named.group("key")] = resolve_placeholders(
                 named.group("value") or named.group("bare") or "", properties
             )
