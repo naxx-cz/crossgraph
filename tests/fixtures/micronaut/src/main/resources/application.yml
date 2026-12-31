@@ -1,0 +1,14 @@
+api:
+  prefix: /mn
+app:
+  topic: mn-orders
+micronaut:
+  server:
+    context-path: /svc
+  http:
+    services:
+      catalog:
+        url: http://catalog-service:8080
+        path: /api
+jobs:
+  cron: "0 0 * * * *"

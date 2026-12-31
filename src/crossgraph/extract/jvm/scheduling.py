@@ -49,7 +49,11 @@ def extract_spring_scheduling(ctx: FileContext) -> Extraction:
         args = match.group("args")
         method = _following_method(source, match.end())
         name = method or f"scheduled_{match.start()}"
-        extra = {"framework": "spring-scheduling"}
+        extra = {
+            "framework": "micronaut-scheduling"
+            if "io.micronaut.scheduling" in source
+            else "spring-scheduling"
+        }
         for named in NAMED_ARG.finditer(args):
             extra[named.group("key")] = resolve_placeholders(named.group("value"), properties)
         body = _method_body(source, match.end())
