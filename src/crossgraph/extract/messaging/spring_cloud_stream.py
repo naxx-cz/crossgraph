@@ -36,7 +36,17 @@ STREAM_BRIDGE = re.compile(
     r"""StreamBridge\b[^;\n]{0,80}\.send\s*\(\s*[\"'](?P<target>[^\"']+)[\"']"""
     r"""|(?:streamBridge|bridge)\s*\.\s*send\s*\(\s*[\"'](?P<target2>[^\"']+)[\"']""",
 )
-SCS_HINT = re.compile(r"spring\.cloud\.stream|StreamBridge|EnableBinding|@StreamListener")
+SCS_HINT = re.compile(
+    r"spring\.cloud\.stream|StreamBridge|EnableBinding|@StreamListener|"
+    r"java\.util\.function\.(?:Consumer|Supplier|Function)|"
+    r"\b(?:Consumer|Supplier|Function)\s*<"
+)
+STREAM_LISTENER = re.compile(
+    r"""@StreamListener\s*\(\s*(?:(?:value|target)\s*=\s*)?[\"'](?P<binding>[^\"']+)[\"']"""
+)
+FUNCTION_BEAN = re.compile(
+    r"""(?:public|protected|private)?\s*(?:Consumer|Supplier|Function)\s*<[^;{]+>\s+(?P<name>[A-Za-z_][\w]*)\s*\("""
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,19 +63,50 @@ def extract_spring_cloud_stream(ctx: FileContext) -> Extraction:
     source = ctx.source
     name = ctx.path.name.lower()
     is_config = _is_scs_config_file(name, source)
-    is_code = ctx.language in {"java", "kotlin"} and bool(SCS_HINT.search(source))
+    bindings = load_stream_bindings(ctx.repo_root)
+    is_code = ctx.language in {"java", "kotlin"} and (
+        bool(SCS_HINT.search(source)) or bool(bindings)
+    )
     if not is_config and not is_code:
         return result
     owner = file_id(ctx.repo, ctx.relative_path)
-    bindings = load_stream_bindings(ctx.repo_root)
     if is_config:
         file_bindings = bindings_from_text(source, suffix=ctx.path.suffix.lower())
         for binding in file_bindings.values():
             _emit_binding(result, owner, binding, line=1)
         bindings = {**bindings, **file_bindings}
     if is_code:
-        for binding in bindings.values():
+        mentioned = _mentioned_bindings(source, bindings)
+        emit_all = bool(SCS_HINT.search(source)) and not mentioned
+        for binding in mentioned or (list(bindings.values()) if emit_all else []):
             _emit_binding(result, owner, binding, line=1)
+        for match in STREAM_LISTENER.finditer(source):
+            binding = bindings.get(match.group("binding"))
+            line = line_of(source, match.start())
+            if binding is None:
+                add_kafka(
+                    result,
+                    owner,
+                    match.group("binding"),
+                    "consume",
+                    line,
+                    extra={"framework": "spring-cloud-stream", "via": "StreamListener"},
+                )
+                continue
+            consumed = StreamBinding(
+                name=binding.name,
+                destination=binding.destination,
+                binder=binding.binder,
+                role="consume",
+                routing_key=binding.routing_key,
+            )
+            _emit_binding(
+                result,
+                owner,
+                consumed,
+                line=line,
+                extra={"framework": "spring-cloud-stream", "via": "StreamListener"},
+            )
         for match in STREAM_BRIDGE.finditer(source):
             target = match.group("target") or match.group("target2") or ""
             line = line_of(source, match.start())
@@ -142,10 +183,7 @@ def bindings_from_values(values: dict[str, str]) -> dict[str, StreamBinding]:
             continue
         # Rabbit routing keys live under spring.cloud.stream.rabbit.bindings.<name>.*
         parts = key.split(".")
-        if (
-            len(parts) >= 7
-            and parts[:5] == ["spring", "cloud", "stream", "rabbit", "bindings"]
-        ):
+        if len(parts) >= 7 and parts[:5] == ["spring", "cloud", "stream", "rabbit", "bindings"]:
             grouped.setdefault(parts[5], {})[f"rabbit.{'.'.join(parts[6:])}"] = value
     bindings: dict[str, StreamBinding] = {}
     for name, attrs in grouped.items():
@@ -206,6 +244,23 @@ def _emit_binding(
                 )
             continue
         add_kafka(result, owner, binding.destination, role, line, extra=payload)
+
+
+def _mentioned_bindings(source: str, bindings: dict[str, StreamBinding]) -> list[StreamBinding]:
+    names = {match.group("name") for match in FUNCTION_BEAN.finditer(source)}
+    names.update(match.group("binding") for match in STREAM_LISTENER.finditer(source))
+    if not names:
+        return []
+    found: list[StreamBinding] = []
+    for binding in bindings.values():
+        if binding.name in names or any(
+            binding.name == name
+            or binding.name.startswith(f"{name}-in")
+            or binding.name.startswith(f"{name}-out")
+            for name in names
+        ):
+            found.append(binding)
+    return found
 
 
 def _binding_role(name: str, attrs: dict[str, str]) -> str:

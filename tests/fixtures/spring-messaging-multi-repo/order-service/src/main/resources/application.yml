@@ -1,0 +1,7 @@
+app:
+  topic: orders.created
+  jms: orders.jms
+spring:
+  kafka:
+    template:
+      default-topic: orders.created

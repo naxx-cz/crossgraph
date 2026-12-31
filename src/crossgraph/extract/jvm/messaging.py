@@ -12,6 +12,7 @@ from crossgraph.extract.jvm.annotations import (
     iter_annotations,
 )
 from crossgraph.extract.jvm.config import load_messaging_config, resolve_channel
+from crossgraph.extract.jvm.spring_messaging import extract_spring_messaging
 from crossgraph.ids import (
     file_id,
     kafka_topic_id,
@@ -32,6 +33,7 @@ def extract_jvm_messaging(ctx: FileContext) -> Extraction:
         return result
     _extract_micronaut_messaging(ctx, result)
     _extract_smallrye_messaging(ctx, result)
+    result.extend(extract_spring_messaging(ctx))
     return result
 
 
@@ -77,7 +79,10 @@ def _extract_micronaut_messaging(ctx: FileContext, result: Extraction) -> None:
                     src=owner,
                     dst=rabbitmq_exchange_id(exchange),
                     kind=EdgeKind.RABBITMQ_PUBLISHES,
-                    extra={"routing_key": bindings[0] if bindings else "", "framework": "micronaut"},
+                    extra={
+                        "routing_key": bindings[0] if bindings else "",
+                        "framework": "micronaut",
+                    },
                 )
             )
         for queue in queues:
@@ -116,9 +121,13 @@ def _extract_smallrye_messaging(ctx: FileContext, result: Extraction) -> None:
     owner = file_id(ctx.repo, ctx.relative_path)
     config = load_messaging_config(ctx.repo_root)
     for match in INCOMING.finditer(source):
-        _emit_channel(result, owner, match.group("channel"), "consume", config, line_of(source, match.start()))
+        _emit_channel(
+            result, owner, match.group("channel"), "consume", config, line_of(source, match.start())
+        )
     for match in OUTGOING.finditer(source):
-        _emit_channel(result, owner, match.group("channel"), "produce", config, line_of(source, match.start()))
+        _emit_channel(
+            result, owner, match.group("channel"), "produce", config, line_of(source, match.start())
+        )
     if EMITTER_SEND.search(source) or "@Channel" in source:
         for match in CHANNEL.finditer(source):
             role = "produce" if EMITTER_SEND.search(source) or "Emitter" in source else "consume"

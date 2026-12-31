@@ -21,6 +21,8 @@ DEFAULT_RULES: dict[EdgeKind, tuple[str, float]] = {
     EdgeKind.OPENAPI_DEFINES: ("openapi_method_path", 0.9),
     EdgeKind.KAFKA_PRODUCES: ("kafka_topic_name", 0.92),
     EdgeKind.KAFKA_CONSUMES: ("kafka_topic_name", 0.92),
+    EdgeKind.JMS_SENDS: ("jms_destination_name", 0.9),
+    EdgeKind.JMS_CONSUMES: ("jms_destination_name", 0.9),
     EdgeKind.RABBITMQ_PUBLISHES: ("rabbitmq_destination", 0.88),
     EdgeKind.RABBITMQ_CONSUMES: ("rabbitmq_queue_name", 0.9),
     EdgeKind.NATS_PUBLISHES: ("nats_subject_name", 0.9),
@@ -193,6 +195,7 @@ def edge_record(edge: Edge, src: Node | None = None, dst: Node | None = None) ->
 _SHARED_KINDS = {
     NodeKind.DB_TABLE,
     NodeKind.KAFKA_TOPIC,
+    NodeKind.JMS_DESTINATION,
     NodeKind.RABBITMQ_QUEUE,
     NodeKind.RABBITMQ_EXCHANGE,
     NodeKind.NATS_SUBJECT,

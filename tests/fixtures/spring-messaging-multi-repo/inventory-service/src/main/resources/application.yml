@@ -1,0 +1,4 @@
+app:
+  topic: orders.created
+  jms: orders.jms
+  queue: orders.queue

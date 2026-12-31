@@ -12,6 +12,7 @@ BOUNDARY_NODE_KINDS = {
     NodeKind.HTTP_CLIENT_CALL,
     NodeKind.DB_TABLE,
     NodeKind.KAFKA_TOPIC,
+    NodeKind.JMS_DESTINATION,
     NodeKind.RABBITMQ_QUEUE,
     NodeKind.RABBITMQ_EXCHANGE,
     NodeKind.NATS_SUBJECT,
@@ -39,6 +40,7 @@ BOUNDARY_NODE_KINDS = {
 HIGH_RISK_KINDS = {
     NodeKind.DB_TABLE,
     NodeKind.KAFKA_TOPIC,
+    NodeKind.JMS_DESTINATION,
     NodeKind.RABBITMQ_QUEUE,
     NodeKind.RABBITMQ_EXCHANGE,
     NodeKind.NATS_SUBJECT,
@@ -71,6 +73,7 @@ MEDIUM_RISK_KINDS = {
 KIND_ALIASES = {
     "topic": {
         NodeKind.KAFKA_TOPIC,
+        NodeKind.JMS_DESTINATION,
         NodeKind.RABBITMQ_QUEUE,
         NodeKind.RABBITMQ_EXCHANGE,
         NodeKind.NATS_SUBJECT,
@@ -78,6 +81,7 @@ KIND_ALIASES = {
         NodeKind.SNS_TOPIC,
     },
     "queue": {
+        NodeKind.JMS_DESTINATION,
         NodeKind.RABBITMQ_QUEUE,
         NodeKind.SQS_QUEUE,
     },
@@ -150,7 +154,9 @@ def path_matches(node_path: str | None, changed: set[str]) -> bool:
     normalized = normalize_path(node_path)
     if normalized in changed:
         return True
-    return any(normalized.endswith("/" + item) or item.endswith("/" + normalized) for item in changed)
+    return any(
+        normalized.endswith("/" + item) or item.endswith("/" + normalized) for item in changed
+    )
 
 
 def risk_for_kinds(kinds: set[NodeKind] | set[str]) -> str:

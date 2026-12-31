@@ -63,7 +63,8 @@ def extract_messaging(ctx: FileContext) -> Extraction:
     source = ctx.source
     owner = file_id(ctx.repo, ctx.relative_path)
 
-    for topic, line, role in _kafka_hits(source):
+    kafka_hits = [] if ctx.language in {"java", "kotlin"} else _kafka_hits(source)
+    for topic, line, role in kafka_hits:
         node = Node(
             id=kafka_topic_id(topic),
             kind=NodeKind.KAFKA_TOPIC,
@@ -75,7 +76,10 @@ def extract_messaging(ctx: FileContext) -> Extraction:
         kind = EdgeKind.KAFKA_PRODUCES if role == "produce" else EdgeKind.KAFKA_CONSUMES
         result.edges.append(Edge(src=owner, dst=node.id, kind=kind, extra={"line": line}))
 
-    queues, exchanges, pubs, cons, line_map = _rabbit_hits(source)
+    if ctx.language in {"java", "kotlin"}:
+        queues, exchanges, pubs, cons, line_map = set(), set(), [], [], {}
+    else:
+        queues, exchanges, pubs, cons, line_map = _rabbit_hits(source)
     for queue in queues:
         result.nodes.append(
             Node(

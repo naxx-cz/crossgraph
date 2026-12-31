@@ -19,6 +19,7 @@ FORWARD_EDGES = {
     EdgeKind.GRAPHQL_CALLS,
     EdgeKind.SOAP_CALLS,
     EdgeKind.KAFKA_PRODUCES,
+    EdgeKind.JMS_SENDS,
     EdgeKind.RABBITMQ_PUBLISHES,
     EdgeKind.NATS_PUBLISHES,
     EdgeKind.SQS_SENDS,
@@ -61,6 +62,7 @@ FORWARD_EDGES = {
 # Stored as consumer/reader -> boundary; execution flows boundary -> consumer/reader.
 REVERSE_EDGES = {
     EdgeKind.KAFKA_CONSUMES,
+    EdgeKind.JMS_CONSUMES,
     EdgeKind.RABBITMQ_CONSUMES,
     EdgeKind.NATS_CONSUMES,
     EdgeKind.SQS_CONSUMES,
@@ -79,6 +81,8 @@ HTTP_START_RE = re.compile(
     re.IGNORECASE,
 )
 MERMAID_SAFE = re.compile(r"[^A-Za-z0-9_]")
+
+
 def explain_flow(
     store: GraphStore,
     *,
@@ -100,7 +104,9 @@ def explain_flow(
 
     adjacency = _build_adjacency(store)
     if target_node is not None:
-        path = _shortest_path(adjacency, start_node.id, target_node.id, direction=direction, max_depth=max_depth)
+        path = _shortest_path(
+            adjacency, start_node.id, target_node.id, direction=direction, max_depth=max_depth
+        )
         hops = _hops_from_path(store, path)
         mode = "path"
     else:
@@ -147,7 +153,9 @@ def _resolve_flow_node(store: GraphStore, value: str | None, resolve) -> Node | 
         for endpoint in store.list_nodes(kind=NodeKind.HTTP_ENDPOINT):
             endpoint_method = str(endpoint.extra.get("method") or "").upper()
             endpoint_path = str(endpoint.extra.get("path") or "")
-            if endpoint_method == method and (endpoint_path.endswith(path) or path.endswith(endpoint_path)):
+            if endpoint_method == method and (
+                endpoint_path.endswith(path) or path.endswith(endpoint_path)
+            ):
                 return endpoint
     hits = store.search(value, limit=10)
     return hits[0] if hits else None
@@ -186,6 +194,7 @@ def _build_adjacency(store: GraphStore) -> dict[str, list[tuple[str, Edge, str]]
 
 OUTBOUND_RUNTIME_EDGES = {
     EdgeKind.KAFKA_PRODUCES,
+    EdgeKind.JMS_SENDS,
     EdgeKind.RABBITMQ_PUBLISHES,
     EdgeKind.NATS_PUBLISHES,
     EdgeKind.SQS_SENDS,
@@ -384,7 +393,11 @@ def _shortest_path(
             queue.append((nxt, depth + 1))
     if not found:
         # Fall back to undirected search so agents still get a connecting path.
-        return _shortest_path(adjacency, start_id, target_id, direction="both", max_depth=max_depth) if direction != "both" else []
+        return (
+            _shortest_path(adjacency, start_id, target_id, direction="both", max_depth=max_depth)
+            if direction != "both"
+            else []
+        )
     path: list[tuple[str, str, Edge]] = []
     cursor = target_id
     while cursor != start_id:
@@ -516,7 +529,7 @@ def _mermaid(hops: list[dict[str, Any]], start: Node) -> str:
         if dst_id not in seen:
             lines.append(f'  {dst_id}["{_label(hop.get("to_repo"), hop.get("to_node"))}"]')
             seen.add(dst_id)
-        lines.append(f'  {src_id} -->|{hop["edge_type"]}| {dst_id}')
+        lines.append(f"  {src_id} -->|{hop['edge_type']}| {dst_id}")
     return "\n".join(lines)
 
 

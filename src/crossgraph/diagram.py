@@ -32,6 +32,7 @@ EXPORT_HINT = (
 )
 KIND_RANK = {
     "kafka_topic": 0,
+    "jms_destination": 0,
     "db_table": 0,
     "rabbitmq_queue": 0,
     "rabbitmq_exchange": 0,
@@ -61,6 +62,8 @@ EDGE_LABELS = {
     "OPENAPI_DEFINES": "HTTP",
     "KAFKA_PRODUCES": "Kafka topic",
     "KAFKA_CONSUMES": "Kafka topic",
+    "JMS_SENDS": "JMS",
+    "JMS_CONSUMES": "JMS",
     "SQL_READS": "SQL table",
     "SQL_WRITES": "SQL table",
     "SQL_DEFINES": "SQL table",
@@ -113,7 +116,9 @@ def escape_mermaid_label(value: Any) -> str:
     return text
 
 
-def edge_kind_label(kind: str, src: dict[str, Any] | None = None, dst: dict[str, Any] | None = None) -> str:
+def edge_kind_label(
+    kind: str, src: dict[str, Any] | None = None, dst: dict[str, Any] | None = None
+) -> str:
     kinds = {str((src or {}).get("kind") or ""), str((dst or {}).get("kind") or "")}
     if kind == "DEPENDS_ON" and kinds & {"k8s_service", "infra_service"}:
         return "K8s"
@@ -189,9 +194,13 @@ def select_diagram(
 ) -> dict[str, Any]:
     """Keep a readable subset of nodes and edges and mark truncation."""
     limit = DEFAULT_MAX_ITEMS if max_items is None else max(1, int(max_items))
-    budget = resolve_token_budget(token_budget if token_budget is not None else DEFAULT_TOKEN_BUDGET)
+    budget = resolve_token_budget(
+        token_budget if token_budget is not None else DEFAULT_TOKEN_BUDGET
+    )
     nodes = [_normalize_node(item) for item in graph.get("nodes") or [] if item]
-    nodes = [item for item in nodes if item.get("kind") not in {"repository", "symbol", "scip_symbol"}]
+    nodes = [
+        item for item in nodes if item.get("kind") not in {"repository", "symbol", "scip_symbol"}
+    ]
     if not nodes:
         nodes = [
             _normalize_node(item)
@@ -210,7 +219,9 @@ def select_diagram(
             continue
         edges.append(_normalize_edge(edge, include_evidence=include_evidence))
     seeds = {str(item) for item in graph.get("seeds") or [] if item}
-    ranked_nodes = sorted(by_id.values(), key=lambda item: _node_sort_key(item, seeds, graph.get("origin_repo")))
+    ranked_nodes = sorted(
+        by_id.values(), key=lambda item: _node_sort_key(item, seeds, graph.get("origin_repo"))
+    )
     ranked_edges = sorted(edges, key=_edge_sort_key)
 
     selected_nodes = ranked_nodes[:limit]
@@ -231,7 +242,11 @@ def select_diagram(
     while (selected_nodes or selected_edges) and estimate_tokens(
         {
             "mermaid": render_mermaid(
-                {**graph, **current_payload(), "omitted": {"nodes": omitted_nodes, "edges": omitted_edges}}
+                {
+                    **graph,
+                    **current_payload(),
+                    "omitted": {"nodes": omitted_nodes, "edges": omitted_edges},
+                }
             ),
             "nodes": selected_nodes,
             "edges": selected_edges,
@@ -248,7 +263,9 @@ def select_diagram(
         omitted_nodes += 1
         dropped_id = str(dropped.get("id"))
         kept_edges = [
-            edge for edge in selected_edges if edge["src"] != dropped_id and edge["dst"] != dropped_id
+            edge
+            for edge in selected_edges
+            if edge["src"] != dropped_id and edge["dst"] != dropped_id
         ]
         omitted_edges += len(selected_edges) - len(kept_edges)
         selected_edges = kept_edges
@@ -273,7 +290,7 @@ def select_diagram(
 def render_mermaid(graph: dict[str, Any]) -> str:
     """Render a flowchart with nodes grouped by repository subgraph."""
     if graph.get("error"):
-        return "flowchart LR\n  error[\"" + escape_mermaid_label(graph["error"]) + "\"]"
+        return 'flowchart LR\n  error["' + escape_mermaid_label(graph["error"]) + '"]'
     nodes = list(graph.get("nodes") or [])
     edges = list(graph.get("edges") or [])
     lines = ["flowchart LR"]
@@ -288,7 +305,10 @@ def render_mermaid(graph: dict[str, Any]) -> str:
     for node in nodes:
         grouped[node_group(node)].append(node)
     origin = str(graph.get("origin_repo") or "")
-    group_names = sorted(grouped, key=lambda name: (0 if name == origin else 1, 0 if name != SHARED_GROUP else 2, name))
+    group_names = sorted(
+        grouped,
+        key=lambda name: (0 if name == origin else 1, 0 if name != SHARED_GROUP else 2, name),
+    )
     ids: dict[str, str] = {}
     if not nodes:
         lines.append('  empty["no affected nodes"]')
@@ -308,7 +328,11 @@ def render_mermaid(graph: dict[str, Any]) -> str:
         dst = ids.get(str(edge.get("dst")))
         if not src or not dst:
             continue
-        label = edge_kind_label(str(edge.get("kind") or ""), by_id.get(str(edge.get("src"))), by_id.get(str(edge.get("dst"))))
+        label = edge_kind_label(
+            str(edge.get("kind") or ""),
+            by_id.get(str(edge.get("src"))),
+            by_id.get(str(edge.get("dst"))),
+        )
         lines.append(f"  {src} -->|{escape_mermaid_label(label)}| {dst}")
     if graph.get("truncated"):
         omitted = graph.get("omitted") or {}
@@ -330,7 +354,7 @@ def render_html(graph: dict[str, Any], *, mermaid: str | None = None) -> str:
     truncation = ""
     if truncated:
         truncation = (
-            "<p class=\"truncated\">Diagram truncated to stay readable: omitted "
+            '<p class="truncated">Diagram truncated to stay readable: omitted '
             f"{int(omitted.get('nodes') or 0)} node(s) and "
             f"{int(omitted.get('edges') or 0)} edge(s). "
             "Raise max-items or token-budget to include more.</p>"
@@ -412,14 +436,14 @@ def render_html(graph: dict[str, Any], *, mermaid: str | None = None) -> str:
   <table>
     <thead><tr><th>Kind</th><th>Name</th><th>Repository</th><th>Path</th><th>ID</th></tr></thead>
     <tbody>
-      {''.join(node_rows) or '<tr><td colspan="5">No affected items.</td></tr>'}
+      {"".join(node_rows) or '<tr><td colspan="5">No affected items.</td></tr>'}
     </tbody>
   </table>
   <h2>Edges</h2>
   <table>
     <thead><tr><th>From</th><th>Label</th><th>Kind</th><th>To</th><th>Confidence</th><th>Rule</th><th>Evidence</th></tr></thead>
     <tbody>
-      {''.join(edge_rows) or '<tr><td colspan="7">No edges.</td></tr>'}
+      {"".join(edge_rows) or '<tr><td colspan="7">No edges.</td></tr>'}
     </tbody>
   </table>
   {"<h2>Impacted repositories</h2><table><thead><tr><th>Repository</th><th>Risk</th><th>Distance</th><th>Boundaries</th></tr></thead><tbody>" + "".join(repo_rows) + "</tbody></table>" if repo_rows else ""}
@@ -464,7 +488,11 @@ def export_graph(
     if fmt == "html":
         payload["html"] = render_html(selected, mermaid=mermaid)
     payload["estimated_tokens"] = estimate_tokens(
-        {key: payload[key] for key in ("format", "title", "summary", "mermaid", "truncated", "omitted") if key in payload}
+        {
+            key: payload[key]
+            for key in ("format", "title", "summary", "mermaid", "truncated", "omitted")
+            if key in payload
+        }
     )
     return payload
 

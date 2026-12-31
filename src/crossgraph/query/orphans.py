@@ -16,6 +16,7 @@ from crossgraph.store import GraphStore
 
 PRODUCE_EDGES = {
     EdgeKind.KAFKA_PRODUCES,
+    EdgeKind.JMS_SENDS,
     EdgeKind.RABBITMQ_PUBLISHES,
     EdgeKind.NATS_PUBLISHES,
     EdgeKind.SQS_SENDS,
@@ -24,6 +25,7 @@ PRODUCE_EDGES = {
 }
 CONSUME_EDGES = {
     EdgeKind.KAFKA_CONSUMES,
+    EdgeKind.JMS_CONSUMES,
     EdgeKind.RABBITMQ_CONSUMES,
     EdgeKind.NATS_CONSUMES,
     EdgeKind.SQS_CONSUMES,
@@ -31,6 +33,7 @@ CONSUME_EDGES = {
 }
 TOPIC_KINDS = {
     NodeKind.KAFKA_TOPIC,
+    NodeKind.JMS_DESTINATION,
     NodeKind.RABBITMQ_QUEUE,
     NodeKind.RABBITMQ_EXCHANGE,
     NodeKind.NATS_SUBJECT,
@@ -126,14 +129,17 @@ def _classify(
 ) -> None:
     kinds = {edge.kind for edge in edges}
     if node.kind in TOPIC_KINDS or (
-        node.kind == NodeKind.REDIS_KEY and (kinds & {EdgeKind.REDIS_PUBLISHES, EdgeKind.REDIS_SUBSCRIBES})
+        node.kind == NodeKind.REDIS_KEY
+        and (kinds & {EdgeKind.REDIS_PUBLISHES, EdgeKind.REDIS_SUBSCRIBES})
     ):
         produces = bool(kinds & PRODUCE_EDGES)
         consumes = bool(kinds & CONSUME_EDGES)
         if node.kind == NodeKind.RABBITMQ_EXCHANGE and produces and not consumes:
             consumes = _exchange_consumed_via_binding(store, node)
         if produces and not consumes:
-            buckets["unconsumed_producers"].append(_orphan(store, node, "produced but never consumed"))
+            buckets["unconsumed_producers"].append(
+                _orphan(store, node, "produced but never consumed")
+            )
         elif consumes and not produces:
             buckets["missing_producers"].append(_orphan(store, node, "consumed but never produced"))
         return
@@ -150,9 +156,13 @@ def _classify(
         callers = [edge for edge in edges if edge.kind == EdgeKind.HTTP_CALLS]
         defined = [edge for edge in edges if edge.kind == EdgeKind.OPENAPI_DEFINES]
         if not callers and not _http_endpoint_has_matching_client(store, node):
-            buckets["uncalled_endpoints"].append(_orphan(store, node, "HTTP endpoint has zero known callers"))
+            buckets["uncalled_endpoints"].append(
+                _orphan(store, node, "HTTP endpoint has zero known callers")
+            )
         if defined and not callers:
-            buckets["unused_schemas"].append(_orphan(store, node, "OpenAPI contract has zero consumers"))
+            buckets["unused_schemas"].append(
+                _orphan(store, node, "OpenAPI contract has zero consumers")
+            )
         return
 
     if node.kind in {NodeKind.GRPC_METHOD, NodeKind.GRAPHQL_OPERATION, NodeKind.SOAP_OPERATION}:
@@ -167,7 +177,9 @@ def _classify(
                 _orphan(store, node, f"{node.kind} is exposed with zero known callers")
             )
         if node.kind == NodeKind.GRPC_METHOD and EdgeKind.GRPC_DEFINES in kinds and not callers:
-            buckets["unused_schemas"].append(_orphan(store, node, "Protobuf RPC has zero consumers"))
+            buckets["unused_schemas"].append(
+                _orphan(store, node, "Protobuf RPC has zero consumers")
+            )
         return
 
     if node.kind in DATASTORE_KINDS:
@@ -178,11 +190,17 @@ def _classify(
             node.kind == NodeKind.REDIS_KEY and EdgeKind.REDIS_SUBSCRIBES in kinds
         )
         if not writes and not reads:
-            buckets["unused_tables_or_datastores"].append(_orphan(store, node, "datastore has no readers or writers"))
+            buckets["unused_tables_or_datastores"].append(
+                _orphan(store, node, "datastore has no readers or writers")
+            )
         elif writes and not reads:
-            buckets["unused_tables_or_datastores"].append(_orphan(store, node, "write-only datastore boundary"))
+            buckets["unused_tables_or_datastores"].append(
+                _orphan(store, node, "write-only datastore boundary")
+            )
         elif reads and not writes:
-            buckets["unused_tables_or_datastores"].append(_orphan(store, node, "read-only datastore boundary"))
+            buckets["unused_tables_or_datastores"].append(
+                _orphan(store, node, "read-only datastore boundary")
+            )
         return
 
     if node.kind == NodeKind.BPMN_TASK_TOPIC:
@@ -206,7 +224,11 @@ def _classify(
             if not isinstance(item, dict):
                 continue
             ref = str(item.get("ref") or "")
-            if ref and ref not in linked_refs and not _delegate_linked(ref, linked_refs, delegates, store):
+            if (
+                ref
+                and ref not in linked_refs
+                and not _delegate_linked(ref, linked_refs, delegates, store)
+            ):
                 buckets["unimplemented_workflow_tasks"].append(
                     _orphan(store, node, f"BPMN delegate {ref} has no implementing class")
                 )
@@ -246,7 +268,9 @@ def _classify(
         defined = EdgeKind.SCHEMA_DEFINES in kinds
         used = EdgeKind.SCHEMA_USES in kinds
         if defined and not used:
-            buckets["unused_schemas"].append(_orphan(store, node, "schema contract has zero consumers"))
+            buckets["unused_schemas"].append(
+                _orphan(store, node, "schema contract has zero consumers")
+            )
         return
 
 
@@ -267,11 +291,18 @@ def _http_client_has_matching_endpoint(store: GraphStore, client: Node) -> bool:
     client_method = str(client.extra.get("method") or "GET")
     client_path = str(client.extra.get("path") or client.name)
     for endpoint in store.list_nodes(kind=NodeKind.HTTP_ENDPOINT):
-        if client.repo and endpoint.repo and client.repo == endpoint.repo and client.path == endpoint.path:
+        if (
+            client.repo
+            and endpoint.repo
+            and client.repo == endpoint.repo
+            and client.path == endpoint.path
+        ):
             continue
         endpoint_method = str(endpoint.extra.get("method") or "GET")
         endpoint_path = str(endpoint.extra.get("path") or "")
-        if methods_match(client_method, endpoint_method) and path_match_kind(client_path, endpoint_path):
+        if methods_match(client_method, endpoint_method) and path_match_kind(
+            client_path, endpoint_path
+        ):
             return True
     return False
 
@@ -282,16 +313,25 @@ def _http_endpoint_has_matching_client(store: GraphStore, endpoint: Node) -> boo
     endpoint_method = str(endpoint.extra.get("method") or "GET")
     endpoint_path = str(endpoint.extra.get("path") or "")
     for client in store.list_nodes(kind=NodeKind.HTTP_CLIENT_CALL):
-        if client.repo and endpoint.repo and client.repo == endpoint.repo and client.path == endpoint.path:
+        if (
+            client.repo
+            and endpoint.repo
+            and client.repo == endpoint.repo
+            and client.path == endpoint.path
+        ):
             continue
         client_method = str(client.extra.get("method") or "GET")
         client_path = str(client.extra.get("path") or client.name)
-        if methods_match(client_method, endpoint_method) and path_match_kind(client_path, endpoint_path):
+        if methods_match(client_method, endpoint_method) and path_match_kind(
+            client_path, endpoint_path
+        ):
             return True
     return False
 
 
-def _delegate_linked(ref: str, linked_refs: set[str], delegates: list[Edge], store: GraphStore) -> bool:
+def _delegate_linked(
+    ref: str, linked_refs: set[str], delegates: list[Edge], store: GraphStore
+) -> bool:
     simple = ref.split(".")[-1]
     camel = simple[:1].lower() + simple[1:] if simple else ""
     candidates = {ref, simple, camel, simple[:1].upper() + simple[1:] if simple else ""}

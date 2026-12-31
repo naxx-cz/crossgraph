@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 
 from crossgraph.evidence import HTTP_MATCH_CONFIDENCE, annotate_graph
@@ -9,7 +10,7 @@ from crossgraph.extract.bpmn.code import default_bean_name
 from crossgraph.extract.http_emit import http_target_hints
 from crossgraph.extract.infra import service_from_value
 from crossgraph.http_paths import methods_match, path_match_kind
-from crossgraph.ids import normalize_service_name, rabbitmq_queue_id, repo_id
+from crossgraph.ids import kafka_topic_id, normalize_service_name, rabbitmq_queue_id, repo_id
 from crossgraph.models import Edge, EdgeKind, Graph, Node, NodeKind, SymbolKind
 
 
@@ -19,6 +20,7 @@ def link_graph(graph: Graph) -> Graph:
     _link_http(graph)
     _link_openapi(graph)
     _link_rabbitmq(graph)
+    _link_kafka_patterns(graph)
     _link_grpc(graph)
     _link_infra(graph)
     _link_bpmn(graph)
@@ -44,9 +46,7 @@ def _link_sql_tables(graph: Graph) -> None:
         if simple:
             by_simple[simple].append(node)
     for group in by_simple.values():
-        unqualified = [
-            node for node in group if "." not in (node.qualified_name or node.name)
-        ]
+        unqualified = [node for node in group if "." not in (node.qualified_name or node.name)]
         qualified = [node for node in group if "." in (node.qualified_name or node.name)]
         if len(unqualified) != 1 or len(qualified) != 1:
             continue
@@ -207,11 +207,47 @@ def _link_openapi(graph: Graph) -> None:
                 )
 
 
+def _link_kafka_patterns(graph: Graph) -> None:
+    """Attach topicPattern consumers to concrete produced topics that match."""
+    produced = {
+        graph.nodes[edge.dst].name
+        for edge in graph.edges.values()
+        if edge.kind == EdgeKind.KAFKA_PRODUCES and edge.dst in graph.nodes
+    }
+    consume_edges = [
+        edge
+        for edge in graph.edges.values()
+        if edge.kind == EdgeKind.KAFKA_CONSUMES and edge.dst in graph.nodes
+    ]
+    for edge in consume_edges:
+        topic = graph.nodes[edge.dst]
+        pattern = bool(topic.extra.get("pattern")) or _looks_like_topic_pattern(topic.name)
+        if not pattern:
+            continue
+        try:
+            compiled = re.compile(topic.name)
+        except re.error:
+            continue
+        for name in produced:
+            if name == topic.name or not compiled.fullmatch(name):
+                continue
+            graph.add_edge(
+                Edge(
+                    src=edge.src,
+                    dst=kafka_topic_id(name),
+                    kind=EdgeKind.KAFKA_CONSUMES,
+                    extra={"pattern": topic.name, "linked": True},
+                )
+            )
+
+
+def _looks_like_topic_pattern(name: str) -> bool:
+    return any(token in name for token in (".*", ".+", "^", "$", "[", "(", "|"))
+
+
 def _link_rabbitmq(graph: Graph) -> None:
     queues = {
-        node.name: node
-        for node in graph.nodes.values()
-        if node.kind == NodeKind.RABBITMQ_QUEUE
+        node.name: node for node in graph.nodes.values() if node.kind == NodeKind.RABBITMQ_QUEUE
     }
     # If a publisher used exchange + routing key, also attach it to a queue whose
     # binding or name matches that routing key so producers and consumers meet.
@@ -283,7 +319,11 @@ def _link_bpmn(graph: Graph) -> None:
         for node in graph.nodes.values()
         if node.kind == NodeKind.SYMBOL
         and node.symbol_kind in {SymbolKind.CLASS, SymbolKind.INTERFACE}
-        and (node.language in {"java", "kotlin"} or node.extra.get("bean_names") or node.extra.get("fqcn"))
+        and (
+            node.language in {"java", "kotlin"}
+            or node.extra.get("bean_names")
+            or node.extra.get("fqcn")
+        )
     ]
     by_fqcn: dict[str, list[Node]] = defaultdict(list)
     by_name: dict[str, list[Node]] = defaultdict(list)
@@ -532,7 +572,9 @@ class _InfraResolver:
         for candidate in candidates:
             if caller_repo:
                 scoped.update(self.config_to_services.get(f"{caller_repo}::{candidate}", set()))
-                scoped.update(self.config_to_services.get(f"{caller_repo}::{candidate.lower()}", set()))
+                scoped.update(
+                    self.config_to_services.get(f"{caller_repo}::{candidate.lower()}", set())
+                )
             found.update(self.config_to_services.get(candidate, set()))
             found.update(self.config_to_services.get(candidate.lower(), set()))
             found.update(self.config_to_services.get(candidate.upper(), set()))
@@ -695,11 +737,7 @@ def _link_schemas(graph: Graph) -> None:
 
 
 def _drop_unlinked_schema(graph: Graph, node: Node) -> None:
-    incident = [
-        edge
-        for edge in graph.edges.values()
-        if edge.src == node.id or edge.dst == node.id
-    ]
+    incident = [edge for edge in graph.edges.values() if edge.src == node.id or edge.dst == node.id]
     if any(edge.kind == EdgeKind.SCHEMA_DEFINES for edge in incident):
         return
     for key, edge in list(graph.edges.items()):

@@ -139,6 +139,7 @@ class QueryService:
             elif node.kind in {
                 NodeKind.DB_TABLE,
                 NodeKind.KAFKA_TOPIC,
+                NodeKind.JMS_DESTINATION,
                 NodeKind.RABBITMQ_QUEUE,
                 NodeKind.RABBITMQ_EXCHANGE,
                 NodeKind.NATS_SUBJECT,
@@ -230,6 +231,7 @@ class QueryService:
             NodeKind.HTTP_ENDPOINT: 1,
             NodeKind.DB_TABLE: 1,
             NodeKind.KAFKA_TOPIC: 1,
+            NodeKind.JMS_DESTINATION: 1,
             NodeKind.RABBITMQ_QUEUE: 1,
             NodeKind.NATS_SUBJECT: 1,
             NodeKind.SQS_QUEUE: 1,
