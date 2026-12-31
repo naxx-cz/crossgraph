@@ -168,7 +168,7 @@ def _parse_sql(sql: str) -> list[Any]:
     for dialect in (None, "postgres", "mysql", "sqlite", "tsql"):
         try:
             parsed = sqlglot.parse(cleaned, read=dialect)
-        except Exception:
+        except Exception:  # noqa: S112 - sqlglot dialect parsers raise heterogeneous errors
             continue
         statements = [item for item in parsed if item is not None]
         if not statements:

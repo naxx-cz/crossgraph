@@ -1,0 +1,13 @@
+title = "CrossGraph"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Documented example placeholders, not live credentials"
+regexes = [
+  '''replace-me''',
+  '''<secret>''',
+  '''<token>''',
+  '''<api token>''',
+]

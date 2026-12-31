@@ -17,6 +17,7 @@ from crossgraph.extract.contracts.emit import (
     xsd_key,
 )
 from crossgraph.extract.jvm.annotations import STRING_ARG, iter_annotations
+from crossgraph.extract.xmlsafe import XML_PARSE_ERRORS, parse_xml
 
 WSDL_SUFFIXES = {".wsdl"}
 XSD_SUFFIXES = {".xsd"}
@@ -708,8 +709,8 @@ def _line_of_name(source: str, name: str) -> int | None:
 
 def _parse_xml(source: str) -> ET.Element | None:
     try:
-        return ET.fromstring(source)
-    except ET.ParseError:
+        return parse_xml(source)
+    except XML_PARSE_ERRORS:
         return None
 
 

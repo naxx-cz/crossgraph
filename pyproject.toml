@@ -20,6 +20,7 @@ classifiers = [
   "Typing :: Typed",
 ]
 dependencies = [
+  "defusedxml>=0.7.1",
   "fastmcp>=2.12",
   "jinja2>=3.1",
   "psycopg[binary]>=3.2",
@@ -96,6 +97,14 @@ extend-exclude = ["tests/fixtures"]
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]
 ignore = ["E501", "B008"]
+
+[tool.ruff.lint.per-file-ignores]
+# pytest uses assert; tests also spawn git and mention bind addresses.
+"tests/**" = ["S101", "S104", "S603", "S607"]
+# git is invoked with a resolved executable and an argument list, never a shell.
+"src/crossgraph/github_action.py" = ["S603"]
+"src/crossgraph/incremental.py" = ["S603"]
+"src/crossgraph/query/diff.py" = ["S603"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["crossgraph"]

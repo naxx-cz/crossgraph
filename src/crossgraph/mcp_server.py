@@ -104,7 +104,8 @@ def get_queries() -> QueryService:
         )
         readonly = os.environ.get("CROSSGRAPH_READONLY", "").lower() in {"1", "true", "yes"}
         configure_store(db_url, readonly=readonly)
-    assert _QUERIES is not None
+    if _QUERIES is None:
+        raise RuntimeError("query service is not configured")
     return _QUERIES
 
 

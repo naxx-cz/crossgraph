@@ -356,6 +356,8 @@ Agents reach `http://crossgraph.crossgraph.svc.cluster.local:8080/mcp`. See [dep
 | [docs/web-ui.md](docs/web-ui.md) | Read-only web UI for repositories, graph browsing, search, and blast radius |
 | [CHANGELOG.md](CHANGELOG.md) | MCP response-shape changes and release notes |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Conventional Commit titles and the release flow |
+| [SECURITY.md](SECURITY.md) | How to report a vulnerability |
+| [docs/security-scanning.md](docs/security-scanning.md) | CodeQL, dependency, secret, container, and Scorecard scans |
 | [docs/docker-and-kubernetes.md](docs/docker-and-kubernetes.md) | Docker, Compose, Kubernetes, webhooks, troubleshooting |
 
 ## Development
@@ -379,6 +381,12 @@ The repository must allow GitHub Actions to create pull requests (`Settings` →
 You can still publish by hand: create a GitHub release with tag `vX.Y.Z` after the version fields match that tag. Tag pushes and `release: published` continue to trigger the same GHCR, PyPI, and MCP Registry workflows.
 
 `feat:` bumps the minor version, `fix:` bumps the patch version, and `feat!:` or a `BREAKING CHANGE:` footer bumps the major version. `docs:` and `ci:` commits do not open a release by themselves.
+
+## Security
+
+Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md). Scan coverage is listed in [docs/security-scanning.md](docs/security-scanning.md).
+
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/naxx-cz/crossgraph/badge)](https://scorecard.dev/viewer/?uri=github.com/naxx-cz/crossgraph)
 
 ## Glama
 

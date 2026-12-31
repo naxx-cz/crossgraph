@@ -8,6 +8,7 @@ import xml.etree.ElementTree as ET
 from crossgraph.extract.base import Extraction, FileContext
 from crossgraph.extract.dependencies.coords import maven_coordinate
 from crossgraph.extract.dependencies.emit import depend_on_artifact, import_bom, provide_artifact
+from crossgraph.extract.xmlsafe import XML_PARSE_ERRORS, parse_xml
 
 PROPERTY_REF = re.compile(r"\$\{([^}]+)\}")
 MAVEN_NS = "http://maven.apache.org/POM/4.0.0"
@@ -16,8 +17,8 @@ MAVEN_NS = "http://maven.apache.org/POM/4.0.0"
 def extract_maven(ctx: FileContext) -> Extraction:
     result = Extraction()
     try:
-        root = ET.fromstring(ctx.source)
-    except ET.ParseError:
+        root = parse_xml(ctx.source)
+    except XML_PARSE_ERRORS:
         return result
     if _local(root.tag) != "project":
         return result

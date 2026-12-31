@@ -8,6 +8,7 @@ from pathlib import Path
 from crossgraph.extract.base import Extraction, FileContext
 from crossgraph.extract.dependencies.coords import nuget_coordinate
 from crossgraph.extract.dependencies.emit import depend_on_artifact, provide_artifact
+from crossgraph.extract.xmlsafe import XML_PARSE_ERRORS, parse_xml
 
 
 def is_nuget_file(path: Path) -> bool:
@@ -18,8 +19,8 @@ def is_nuget_file(path: Path) -> bool:
 def extract_nuget(ctx: FileContext) -> Extraction:
     result = Extraction()
     try:
-        root = ET.fromstring(ctx.source)
-    except ET.ParseError:
+        root = parse_xml(ctx.source)
+    except XML_PARSE_ERRORS:
         return result
     if ctx.path.name.lower() == "directory.packages.props":
         return _extract_central_packages(ctx, root)
@@ -105,8 +106,8 @@ def _resolve_project_reference(ctx: FileContext, include: str) -> str:
     stem = Path(relative).stem
     if candidate.is_file():
         try:
-            root = ET.fromstring(candidate.read_text(encoding="utf-8"))
-        except (OSError, ET.ParseError):
+            root = parse_xml(candidate.read_text(encoding="utf-8"))
+        except (OSError, *XML_PARSE_ERRORS):
             return stem
         return _property(root, "PackageId") or _property(root, "AssemblyName") or candidate.stem
     return stem

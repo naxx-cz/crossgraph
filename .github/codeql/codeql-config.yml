@@ -1,0 +1,5 @@
+name: CrossGraph CodeQL
+
+paths-ignore:
+  - tests/fixtures
+  - src/crossgraph/ui/static/cytoscape.min.js

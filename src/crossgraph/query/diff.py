@@ -7,6 +7,7 @@ import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from crossgraph.gitcmd import git_executable
 from crossgraph.models import NodeKind
 from crossgraph.query.common import normalize_path
 from crossgraph.store import GraphStore
@@ -146,7 +147,7 @@ def repo_disk_path(store: GraphStore, repo: str) -> Path | None:
 def git_diff_for_ref(repo_path: Path, git_ref: str) -> str:
     if not repo_path.exists():
         raise FileNotFoundError(f"Repository path does not exist: {repo_path}")
-    command = ["git", "-C", str(repo_path), "diff", "--no-color", git_ref]
+    command = [git_executable(), "-C", str(repo_path), "diff", "--no-color", git_ref]
     try:
         completed = subprocess.run(
             command,
