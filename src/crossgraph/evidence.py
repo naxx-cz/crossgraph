@@ -32,6 +32,7 @@ DEFAULT_RULES: dict[EdgeKind, tuple[str, float]] = {
     EdgeKind.SNS_PUBLISHES: ("sns_topic_name", 0.9),
     EdgeKind.SQL_READS: ("sql_table_name", 0.9),
     EdgeKind.SQL_WRITES: ("sql_table_name", 0.9),
+    EdgeKind.SCHEDULES: ("scheduled_job_name", 0.85),
     EdgeKind.SQL_DEFINES: ("sql_table_define", 0.93),
     EdgeKind.SQL_REFERENCES: ("sql_foreign_key", 0.9),
     EdgeKind.GRPC_CALLS: ("grpc_method_name", 0.9),

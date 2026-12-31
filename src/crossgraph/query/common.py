@@ -11,6 +11,7 @@ BOUNDARY_NODE_KINDS = {
     NodeKind.HTTP_ENDPOINT,
     NodeKind.HTTP_CLIENT_CALL,
     NodeKind.DB_TABLE,
+    NodeKind.SCHEDULED_JOB,
     NodeKind.KAFKA_TOPIC,
     NodeKind.JMS_DESTINATION,
     NodeKind.RABBITMQ_QUEUE,
@@ -39,6 +40,7 @@ BOUNDARY_NODE_KINDS = {
 
 HIGH_RISK_KINDS = {
     NodeKind.DB_TABLE,
+    NodeKind.SCHEDULED_JOB,
     NodeKind.KAFKA_TOPIC,
     NodeKind.JMS_DESTINATION,
     NodeKind.RABBITMQ_QUEUE,

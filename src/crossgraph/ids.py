@@ -38,6 +38,10 @@ def db_table_id(table: str) -> str:
     return f"db_table:{normalize_table_name(table)}"
 
 
+def scheduled_job_id(repo: str, name: str) -> str:
+    return f"scheduled_job:{slug(repo)}:{slug(name)}"
+
+
 def kafka_topic_id(topic: str) -> str:
     return f"kafka_topic:{topic}"
 
