@@ -27,7 +27,10 @@ def http_endpoint_id(repo: str, method: str, normalized_path: str) -> str:
 
 
 def http_client_call_id(repo: str, path: str, line: int, method: str, target: str) -> str:
-    digest = hashlib.sha1(f"{repo}:{path}:{line}:{method}:{target}".encode()).hexdigest()[:12]
+    digest = hashlib.sha1(
+        f"{repo}:{path}:{line}:{method}:{target}".encode(),
+        usedforsecurity=False,
+    ).hexdigest()[:12]
     return f"http_client_call:{slug(repo)}:{digest}"
 
 
@@ -115,7 +118,7 @@ def scip_symbol_id(canonical_symbol: str) -> str:
     raw = f"scip_symbol:{canonical}"
     if len(raw) <= 512:
         return raw
-    digest = hashlib.sha1(canonical.encode("utf-8")).hexdigest()[:16]
+    digest = hashlib.sha1(canonical.encode("utf-8"), usedforsecurity=False).hexdigest()[:16]
     return f"scip_symbol:{digest}:{canonical[:480]}"
 
 

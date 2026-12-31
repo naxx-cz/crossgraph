@@ -10,11 +10,13 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 import yaml
 
 from crossgraph.config import load_config
 from crossgraph.diagram import GITHUB_COMMENT_CHAR_LIMIT, export_impact, mermaid_comment_block
+from crossgraph.gitcmd import git_executable
 from crossgraph.pr_comment import (
     COMMENT_MARKER,
     enrich_impact,
@@ -386,8 +388,11 @@ def _find_sticky_comment(api: str, repository: str, number: int, token: str) -> 
 
 
 def _github_request(method: str, url: str, token: str, body: dict[str, Any] | None = None) -> Any:
+    parsed = urlparse(url)
+    if parsed.scheme != "https" or not parsed.netloc:
+        raise RuntimeError(f"Refusing non-HTTPS GitHub API URL: {url}")
     data = None if body is None else json.dumps(body).encode("utf-8")
-    request = urllib.request.Request(
+    request = urllib.request.Request(  # noqa: S310 - URL scheme is checked above
         url,
         data=data,
         method=method,
@@ -399,7 +404,7 @@ def _github_request(method: str, url: str, token: str, body: dict[str, Any] | No
             **({"Content-Type": "application/json"} if body is not None else {}),
         },
     )
-    with urllib.request.urlopen(request, timeout=30) as response:
+    with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310 - HTTPS Request only
         raw = response.read().decode("utf-8")
     if not raw:
         return None
@@ -479,7 +484,7 @@ def _env(name: str) -> str:
 
 def _git(repo: Path, args: list[str]) -> str:
     result = subprocess.run(
-        ["git", "-C", str(repo), *args],
+        [git_executable(), "-C", str(repo), *args],
         check=False,
         capture_output=True,
         text=True,

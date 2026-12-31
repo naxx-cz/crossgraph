@@ -393,9 +393,7 @@ def _symbol_from_node(
     node: object,
     container_qnames: dict[int, str],
 ) -> Node | None:
-    from tree_sitter import Node as TSNode
-
-    assert isinstance(node, TSNode)
+    node = _ts_node(node)
     kind = _classify(plugin, node, ctx.source_bytes)
     if kind is None:
         return None
@@ -433,10 +431,16 @@ def _symbol_from_node(
     )
 
 
-def _classify(plugin: LanguagePlugin, node: object, source: bytes) -> SymbolKind | None:
+def _ts_node(node: object) -> object:
     from tree_sitter import Node as TSNode
 
-    assert isinstance(node, TSNode)
+    if not isinstance(node, TSNode):
+        raise TypeError(f"expected tree-sitter Node, got {type(node)!r}")
+    return node
+
+
+def _classify(plugin: LanguagePlugin, node: object, source: bytes) -> SymbolKind | None:
+    node = _ts_node(node)
     if plugin.name == "kotlin" and node.type == "class_declaration":
         if any(child.type == "interface" for child in node.children):
             return SymbolKind.INTERFACE
@@ -460,9 +464,7 @@ def _classify(plugin: LanguagePlugin, node: object, source: bytes) -> SymbolKind
 
 
 def _bases(plugin: LanguagePlugin, node: object, source: bytes) -> list[str]:
-    from tree_sitter import Node as TSNode
-
-    assert isinstance(node, TSNode)
+    node = _ts_node(node)
     if plugin.name == "python":
         return collect_type_names(child_by_field(node, "superclasses"), source)
     if plugin.name == "java":
@@ -485,17 +487,13 @@ def _bases(plugin: LanguagePlugin, node: object, source: bytes) -> list[str]:
 
 
 def _import_name(plugin: LanguagePlugin, node: object, source: bytes) -> str:
-    from tree_sitter import Node as TSNode
-
-    assert isinstance(node, TSNode)
+    node = _ts_node(node)
     text = node_text(node, source).strip()
     return " ".join(text.split())
 
 
 def _call_name(plugin: LanguagePlugin, node: object, source: bytes) -> str:
-    from tree_sitter import Node as TSNode
-
-    assert isinstance(node, TSNode)
+    node = _ts_node(node)
     if plugin.name == "python":
         return node_text(child_by_field(node, "function"), source)
     if plugin.name == "java":
@@ -511,9 +509,7 @@ def _call_name(plugin: LanguagePlugin, node: object, source: bytes) -> str:
 
 
 def _enclosing_symbol(node: object, symbols_by_node: dict[int, Node], plugin: LanguagePlugin) -> Node | None:
-    from tree_sitter import Node as TSNode
-
-    assert isinstance(node, TSNode)
+    node = _ts_node(node)
     current = node.parent
     callable_types = set(plugin.function_types) | set(plugin.method_types)
     while current is not None:
@@ -546,9 +542,7 @@ def _find_callable_id(nodes: list[Node], callee: str) -> str | None:
 
 
 def _go_receiver_type(node: object, source: bytes) -> str:
-    from tree_sitter import Node as TSNode
-
-    assert isinstance(node, TSNode)
+    node = _ts_node(node)
     receiver = child_by_field(node, "receiver")
     if receiver is None:
         return ""

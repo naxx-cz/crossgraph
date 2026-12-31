@@ -26,7 +26,11 @@ A breaking change can also be marked with a `BREAKING CHANGE:` footer in the pul
 
 Allowed types: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`. An optional scope is allowed, for example `fix(mcp): ...`.
 
-CI checks the pull request title. Release pull requests opened by release-please already use a conventional title such as `chore(main): release 0.3.0`.
+CI checks the pull request title. Release pull requests opened by release-please already use a conventional title such as `chore(main): release 0.3.0`. Dependabot pull requests use `chore(deps):` or `ci(deps):` titles so they pass the same check.
+
+## Security scans
+
+Pull requests run CodeQL, pip-audit, Ruff security rules, gitleaks, and a Trivy scan of the Docker image. Details and accepted findings: [docs/security-scanning.md](docs/security-scanning.md). Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
 
 ## Releases
 

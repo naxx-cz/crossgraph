@@ -10,6 +10,7 @@ import yaml
 
 from crossgraph.extract.base import Extraction, FileContext
 from crossgraph.extract.sql import extract_sql_snippets
+from crossgraph.extract.xmlsafe import XML_PARSE_ERRORS, parse_xml
 from crossgraph.ids import db_table_id, file_id, normalize_table_name
 from crossgraph.models import Edge, EdgeKind, Node, NodeKind
 
@@ -105,8 +106,8 @@ def _extract_sql_schema(ctx: FileContext, tool: str) -> Extraction:
 def _extract_liquibase_xml(ctx: FileContext) -> Extraction:
     result = Extraction()
     try:
-        root = ET.fromstring(ctx.source)
-    except ET.ParseError:
+        root = parse_xml(ctx.source)
+    except XML_PARSE_ERRORS:
         return result
     if _local_tag(root.tag) != "databaseChangeLog":
         return result

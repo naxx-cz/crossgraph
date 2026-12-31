@@ -95,7 +95,7 @@ def mermaid_id(value: str, *, prefix: str = "n") -> str:
     cleaned = MERMAID_SAFE.sub("_", str(value))
     if not cleaned or cleaned[0].isdigit():
         cleaned = f"{prefix}_{cleaned}"
-    digest = hashlib.sha1(str(value).encode("utf-8")).hexdigest()[:8]
+    digest = hashlib.sha1(str(value).encode("utf-8"), usedforsecurity=False).hexdigest()[:8]
     return f"{cleaned[:48]}_{digest}"
 
 

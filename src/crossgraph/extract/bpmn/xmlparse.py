@@ -16,6 +16,7 @@ from crossgraph.extract.bpmn.emit import (
     receive_message,
     send_message,
 )
+from crossgraph.extract.xmlsafe import XML_PARSE_ERRORS, parse_xml
 from crossgraph.ids import bpmn_process_id, dmn_decision_id, file_id
 from crossgraph.models import EdgeKind
 
@@ -438,8 +439,8 @@ def _local(tag: str) -> str:
 
 def _parse_xml(source: str) -> ET.Element | None:
     try:
-        return ET.fromstring(source)
-    except ET.ParseError:
+        return parse_xml(source)
+    except XML_PARSE_ERRORS:
         return None
 
 

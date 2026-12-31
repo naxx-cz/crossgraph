@@ -9,6 +9,7 @@ from pathlib import Path
 
 from crossgraph.config import RepoConfig
 from crossgraph.extract.pipeline import list_indexable_files
+from crossgraph.gitcmd import git_executable
 
 
 @dataclass
@@ -159,7 +160,7 @@ def _commit_exists(repo_path: Path, sha: str) -> bool:
 def _git(repo_path: Path, *args: str) -> str | None:
     try:
         completed = subprocess.run(
-            ["git", "-C", str(repo_path), *args],
+            [git_executable(), "-C", str(repo_path), *args],
             check=False,
             capture_output=True,
             text=True,

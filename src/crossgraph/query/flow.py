@@ -555,5 +555,5 @@ def _mid(value: str) -> str:
     cleaned = MERMAID_SAFE.sub("_", value)
     if not cleaned or cleaned[0].isdigit():
         cleaned = "n_" + cleaned
-    digest = hashlib.sha1(value.encode("utf-8")).hexdigest()[:8]
+    digest = hashlib.sha1(value.encode("utf-8"), usedforsecurity=False).hexdigest()[:8]
     return f"{cleaned[:60]}_{digest}"

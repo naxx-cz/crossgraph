@@ -60,7 +60,7 @@ QUEUE_KEY = re.compile(r"(queue|routing.?key)", re.IGNORECASE)
 SKIP_HOSTS = {
     "localhost",
     "127.0.0.1",
-    "0.0.0.0",
+    "0.0.0.0",  # noqa: S104 - hostname alias in scanned configs, not a bind address
     "kafka",
     "postgres",
     "postgresql",
