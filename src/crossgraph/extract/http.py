@@ -7,31 +7,8 @@ import re
 from crossgraph.extract.base import Extraction, FileContext
 from crossgraph.extract.http_emit import add_client_call, add_endpoint, line_of
 from crossgraph.extract.jvm.http import extract_jvm_http
+from crossgraph.extract.jvm.spring import extract_spring_http
 from crossgraph.http_paths import join_http_paths
-
-SPRING_METHOD_MAP = {
-    "GetMapping": "GET",
-    "PostMapping": "POST",
-    "PutMapping": "PUT",
-    "PatchMapping": "PATCH",
-    "DeleteMapping": "DELETE",
-    "RequestMapping": "ANY",
-}
-
-CLASS_REQUEST_MAPPING = re.compile(
-    r"@(?:RequestMapping)\s*\(\s*(?:(?:value|path)\s*=\s*)?[\"']([^\"']+)[\"']",
-)
-SPRING_MAPPING = re.compile(
-    r"@(?P<ann>GetMapping|PostMapping|PutMapping|PatchMapping|DeleteMapping|RequestMapping)"
-    r"(?:\s*\(\s*(?P<args>[^)]*)\))?",
-)
-SPRING_PATH_ARG = re.compile(r"(?:(?:value|path)\s*=\s*)?[\"']([^\"']+)[\"']")
-SPRING_METHOD_ARG = re.compile(r"method\s*=\s*(?:RequestMethod\.)?([A-Z]+)")
-FEIGN_CLIENT = re.compile(r"@FeignClient\b")
-REST_CALL = re.compile(
-    r"""(?:restTemplate|webClient|RestTemplate|WebClient)\s*\.\s*(?P<verb>getForObject|getForEntity|postForObject|postForEntity|put|delete|exchange|get|post|method)\s*\(""",
-    re.IGNORECASE,
-)
 
 PY_ROUTE = re.compile(
     r"""@(?:[\w.]+\.)?(?P<verb>get|post|put|patch|delete|route|api_route)\(\s*[\"'](?P<path>[^\"']+)[\"'](?P<rest>[^)]*)\)""",
@@ -76,14 +53,12 @@ CSHARP_HTTP = re.compile(
 )
 CSHARP_ROUTE = re.compile(r"""\[Route\(\s*[\"'](?P<path>[^\"']+)[\"']\s*\)\]""")
 
-STRING_URL = re.compile(r"""[\"'`]((?:https?://)?/?[A-Za-z0-9_.:${}/{}?-]+)[\"'`]""")
-
 
 def extract_http(ctx: FileContext) -> Extraction:
     result = Extraction()
     language = ctx.language or ""
     if language in {"java", "kotlin"}:
-        _extract_spring(ctx, result)
+        extract_spring_http(ctx, result)
         result.extend(extract_jvm_http(ctx))
     if language == "python":
         _extract_python(ctx, result)
@@ -97,67 +72,6 @@ def extract_http(ctx: FileContext) -> Extraction:
     if language in {"java", "kotlin", "python", "go", "csharp"}:
         _extract_generic_clients(ctx, result)
     return result
-
-
-def _extract_spring(ctx: FileContext, result: Extraction) -> None:
-    source = ctx.source
-    class_prefix = ""
-    class_match = CLASS_REQUEST_MAPPING.search(source)
-    if class_match:
-        class_prefix = class_match.group(1)
-    is_controller = "@RestController" in source or "@Controller" in source
-    is_feign = bool(FEIGN_CLIENT.search(source))
-    class_mapping_start = class_match.start() if class_match else None
-    for match in SPRING_MAPPING.finditer(source):
-        annotation = match.group("ann")
-        args = match.group("args") or ""
-        path_match = SPRING_PATH_ARG.search(args)
-        path = path_match.group(1) if path_match else ""
-        method = SPRING_METHOD_MAP[annotation]
-        if annotation == "RequestMapping" and (
-            match.start() == class_mapping_start or _is_type_level_mapping(source, match.end())
-        ):
-            # Class-level @RequestMapping is a path prefix, not a handler.
-            continue
-        method_match = SPRING_METHOD_ARG.search(args)
-        if method_match:
-            method = method_match.group(1)
-        full_path = join_http_paths(class_prefix, path)
-        line = line_of(source, match.start())
-        if is_feign:
-            add_client_call(result, ctx, method if method != "ANY" else "GET", full_path, line, "feign")
-        elif is_controller:
-            add_endpoint(result, ctx, method, full_path, line, "spring")
-    for match in REST_CALL.finditer(source):
-        window = source[match.end() : match.end() + 240]
-        url_match = STRING_URL.search(window)
-        if not url_match:
-            continue
-        verb = match.group("verb").lower()
-        method = {
-            "getforobject": "GET",
-            "getforentity": "GET",
-            "get": "GET",
-            "postforobject": "POST",
-            "postforentity": "POST",
-            "post": "POST",
-            "put": "PUT",
-            "delete": "DELETE",
-        }.get(verb, "GET")
-        add_client_call(
-            result,
-            ctx,
-            method,
-            url_match.group(1),
-            line_of(source, match.start()),
-            "spring-http",
-        )
-
-
-def _is_type_level_mapping(source: str, index: int) -> bool:
-    rest = source[index:]
-    rest = re.sub(r"^(?:\s|@[A-Za-z_][\w.]*(?:\([^)]*\))?)*", "", rest)
-    return bool(re.match(r"(?:public|protected|private|abstract|final|\s)*(?:class|interface|record)\b", rest))
 
 
 def _extract_python(ctx: FileContext, result: Extraction) -> None:
@@ -175,7 +89,9 @@ def _extract_python(ctx: FileContext, result: Extraction) -> None:
             for method in methods:
                 add_endpoint(result, ctx, method, path, line, "flask")
         else:
-            framework = "fastapi" if "fastapi" in source.lower() or "APIRouter" in source else "python"
+            framework = (
+                "fastapi" if "fastapi" in source.lower() or "APIRouter" in source else "python"
+            )
             add_endpoint(result, ctx, verb, path, line, framework)
     for match in PY_CLIENT.finditer(source):
         verb = match.group("verb").upper()
@@ -261,7 +177,13 @@ def _extract_go(ctx: FileContext, result: Extraction) -> None:
             line_of(source, match.start()),
             "net/http",
         )
-    framework = "gin" if "gin-gonic" in source or "gin." in source else "echo" if "labstack/echo" in source else "go"
+    framework = (
+        "gin"
+        if "gin-gonic" in source or "gin." in source
+        else "echo"
+        if "labstack/echo" in source
+        else "go"
+    )
     for match in GO_ROUTER.finditer(source):
         path = match.group("path")
         if "://" in path or path.startswith("http"):

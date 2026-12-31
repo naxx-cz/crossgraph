@@ -6,13 +6,15 @@ import re
 from urllib.parse import urlparse
 
 _PARAM_PATTERNS = (
-    re.compile(r"\$\{[^}]+\}"),
-    re.compile(r"\{[^}]+\}"),
+    # Simple ${id} templates are path variables. Dotted ${api.prefix} keys stay
+    # intact so unresolved Spring placeholders remain visible and matchable.
+    re.compile(r"\$\{[A-Za-z_][\w]*\}"),
+    re.compile(r"(?<!\$)\{[^}]+\}"),
     re.compile(r":([A-Za-z_][\w]*)"),
     re.compile(r"<[^>]+>"),
     re.compile(r"\[[^\]]+\]"),
 )
-_TEMPLATE_INTERP = re.compile(r"\$\{[^}]+\}|\{[A-Za-z_][\w]*\}")
+_TEMPLATE_INTERP = re.compile(r"\$\{[A-Za-z_][\w]*\}|\{[A-Za-z_][\w]*\}")
 
 
 def extract_path(raw: str) -> str:

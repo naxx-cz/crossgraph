@@ -1,0 +1,5 @@
+api:
+  prefix: /api
+server:
+  servlet:
+    context-path: /svc

@@ -1,0 +1,9 @@
+api:
+  prefix: /api
+catalog:
+  url: http://catalog-service:8080
+server:
+  servlet:
+    context-path: /svc
+inventory:
+  base: ${api.prefix}/inventory
