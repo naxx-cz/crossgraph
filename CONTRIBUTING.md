@@ -1,5 +1,16 @@
 # Contributing
 
+## Check scripts
+
+Install [uv](https://docs.astral.sh/uv/) and run the same checks CI uses:
+
+```bash
+uv sync --extra dev
+bash scripts/check-all.sh
+```
+
+Useful entry points: `scripts/lint.sh`, `scripts/test.sh`, `scripts/test-postgres.sh`, `scripts/package.sh`, `scripts/docker-smoke.sh`, `scripts/github-action-fixture.sh`, `scripts/security-scan.sh`, and `scripts/verify-release.sh <version>`. PostgreSQL tests start Docker Postgres when `CROSSGRAPH_TEST_DATABASE_URL` is unset; they skip when neither a URL nor Docker is available. See [scripts/README.md](scripts/README.md) and [AGENTS.md](AGENTS.md).
+
 ## Pull request titles
 
 This repository squash-merges pull requests. The pull request title becomes the commit on `main`, and release-please uses that commit to decide the next version and to write `CHANGELOG.md`.
@@ -34,4 +45,4 @@ Pull requests run CodeQL, pip-audit, Ruff security rules, gitleaks, and a Trivy 
 
 ## Releases
 
-See the Releases section in [README.md](README.md).
+See the Releases section in [README.md](README.md). After a release pull request merges, verify publishes with `bash scripts/verify-release.sh X.Y.Z`. Do not merge a release-please pull request unless the repository owner has approved that release.

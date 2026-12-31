@@ -1,0 +1,11 @@
+---
+description: Point coding agents at CrossGraph check scripts, PR title rules, and release constraints.
+alwaysApply: true
+---
+
+Follow [AGENTS.md](../../AGENTS.md).
+
+Before opening or updating a pull request, run `bash scripts/check-all.sh`.
+Pull request titles must be Conventional Commits, and the squash-merge title must equal the pull request title.
+Do not merge a release-please pull request without owner approval.
+After a release merges, run `bash scripts/verify-release.sh <version>`.

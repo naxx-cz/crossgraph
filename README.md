@@ -355,7 +355,8 @@ Agents reach `http://crossgraph.crossgraph.svc.cluster.local:8080/mcp`. See [dep
 | [docs/http-api.md](docs/http-api.md) | Read-only JSON API for repos, graph browsing, search, and blast radius |
 | [docs/web-ui.md](docs/web-ui.md) | Read-only web UI for repositories, graph browsing, search, and blast radius |
 | [CHANGELOG.md](CHANGELOG.md) | MCP response-shape changes and release notes |
-| [CONTRIBUTING.md](CONTRIBUTING.md) | Conventional Commit titles and the release flow |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Conventional Commit titles, check scripts, and the release flow |
+| [AGENTS.md](AGENTS.md) | When coding agents should run checks, open pull requests, and verify releases |
 | [SECURITY.md](SECURITY.md) | How to report a vulnerability |
 | [docs/security-scanning.md](docs/security-scanning.md) | CodeQL, dependency, secret, container, and Scorecard scans |
 | [docs/docker-and-kubernetes.md](docs/docker-and-kubernetes.md) | Docker, Compose, Kubernetes, webhooks, troubleshooting |
@@ -364,11 +365,14 @@ Agents reach `http://crossgraph.crossgraph.svc.cluster.local:8080/mcp`. See [dep
 
 ```bash
 uv sync --extra dev
-uv run ruff check
-uv run pytest
+bash scripts/lint.sh
+bash scripts/test.sh
+bash scripts/check-all.sh
 ```
 
-Pull request titles must follow [Conventional Commits](https://www.conventionalcommits.org/) because squash merges use the title as the commit on `main`. Examples: `feat: add Helm extractor`, `fix: correct orphan detection`, `ci: add release-please`. Details: [CONTRIBUTING.md](CONTRIBUTING.md).
+`scripts/check-all.sh` is the pre-PR bundle: lint, unit tests, PostgreSQL tests, package smoke, Docker smoke, the GitHub Action fixture, and a dependency vulnerability scan. Individual scripts live in [`scripts/`](scripts/README.md). After a release, run `bash scripts/verify-release.sh X.Y.Z`.
+
+Pull request titles must follow [Conventional Commits](https://www.conventionalcommits.org/) because squash merges use the title as the commit on `main`. Examples: `feat: add Helm extractor`, `fix: correct orphan detection`, `ci: add release-please`. Details: [CONTRIBUTING.md](CONTRIBUTING.md). Agent workflow: [AGENTS.md](AGENTS.md).
 
 ## Releases
 
