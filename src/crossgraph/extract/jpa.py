@@ -7,6 +7,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from crossgraph.extract.base import Extraction, FileContext
+from crossgraph.extract.xmlsafe import XML_PARSE_ERRORS, parse_xml
 from crossgraph.ids import db_table_id, file_id, normalize_table_name
 from crossgraph.models import Edge, EdgeKind, Node, NodeKind
 
@@ -48,8 +49,19 @@ def extract_orm_tables(ctx: FileContext) -> Extraction:
     owner = file_id(ctx.repo, ctx.relative_path)
     tables: list[tuple[str, int]] = []
     entity_map = load_entity_tables(ctx.repo_root) if ctx.language in {"java", "kotlin"} else {}
+    persistence_classes = (
+        load_persistence_classes(ctx.repo_root) if ctx.language in {"java", "kotlin"} else set()
+    )
 
-    if ctx.language in {"java", "kotlin"} and JAVA_ENTITY.search(source):
+    if ctx.path.name == "persistence.xml":
+        for table, line in _persistence_xml_tables(ctx):
+            _emit_table(result, owner, table, line, reads=False, writes=False)
+        return result
+
+    class_match = CLASS_NAME.search(source)
+    class_name = class_match.group(1) if class_match else ""
+    listed = class_name in persistence_classes
+    if ctx.language in {"java", "kotlin"} and (JAVA_ENTITY.search(source) or listed):
         tables.extend(_jpa_tables(source))
     if ctx.language in {"java", "kotlin"}:
         tables.extend(_spring_data_jdbc_tables(source))
@@ -86,6 +98,48 @@ def extract_orm_tables(ctx: FileContext) -> Extraction:
     return result
 
 
+@lru_cache(maxsize=32)
+def load_persistence_classes(repo_root: Path) -> set[str]:
+    names: set[str] = set()
+    if not repo_root.exists():
+        return names
+    for path in repo_root.rglob("persistence.xml"):
+        if not path.is_file():
+            continue
+        try:
+            root = parse_xml(path.read_text(encoding="utf-8", errors="replace"))
+        except (OSError, *XML_PARSE_ERRORS):
+            continue
+        for element in root.iter():
+            if element.tag.rsplit("}", 1)[-1] != "class":
+                continue
+            text = (element.text or "").strip()
+            if text:
+                names.add(text.rsplit(".", 1)[-1])
+    return names
+
+
+def _persistence_xml_tables(ctx: FileContext) -> list[tuple[str, int]]:
+    tables: list[tuple[str, int]] = []
+    entity_map = load_entity_tables(ctx.repo_root)
+    try:
+        root = parse_xml(ctx.source)
+    except XML_PARSE_ERRORS:
+        return tables
+    line = 1
+    for element in root.iter():
+        if element.tag.rsplit("}", 1)[-1] != "class":
+            continue
+        text = (element.text or "").strip()
+        if not text:
+            continue
+        simple = text.rsplit(".", 1)[-1]
+        table = entity_map.get(simple) or camel_to_snake(simple)
+        tables.append((table, line))
+        line += 1
+    return tables
+
+
 def camel_to_snake(name: str) -> str:
     stepped = re.sub(r"(.)([A-Z][a-z]+)", r"\1_\2", name)
     return re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", stepped).lower()
@@ -106,10 +160,11 @@ def load_entity_tables(repo_root: Path) -> dict[str, str]:
         class_match = CLASS_NAME.search(source)
         if not class_match:
             continue
-        if JAVA_ENTITY.search(source) or PANACHE_ENTITY.search(source):
+        listed = class_match.group(1) in load_persistence_classes(repo_root)
+        if JAVA_ENTITY.search(source) or PANACHE_ENTITY.search(source) or listed:
             tables = (
                 _jpa_tables(source)
-                if JAVA_ENTITY.search(source)
+                if JAVA_ENTITY.search(source) or listed
                 else [
                     (camel_to_snake(match.group(1)), 1) for match in PANACHE_ENTITY.finditer(source)
                 ]

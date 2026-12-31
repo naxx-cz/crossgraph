@@ -145,17 +145,20 @@ Indexed languages / file types: Python, JavaScript, TypeScript / TSX, Java, Kotl
 
 ### Java / Kotlin frameworks
 
-| Framework | HTTP server | HTTP client | Messaging | DB / SQL |
+| Framework | HTTP server | HTTP client | Messaging | DB / SQL / scheduling |
 | --- | --- | --- | --- | --- |
 | Spring Boot | `@RestController` / `@Controller`, class- and method-level `@RequestMapping` (path arrays, `method`), `@GetMapping` / `@PostMapping` / `@PutMapping` / `@PatchMapping` / `@DeleteMapping`, `${property}` placeholders from `application.yml` / `application.properties`, `server.servlet.context-path`, WebFlux `RouterFunctions` | `@FeignClient` (`name` / `value` / `url` / `path`), `@HttpExchange` / `@GetExchange`…, `RestTemplate`, `WebClient`, Spring 6 `RestClient` | `@KafkaListener` (`topics`, `topicPattern`, `topicPartitions`, class-level + `@KafkaHandler`), `KafkaTemplate.send` / `sendDefault`, Spring Cloud Stream bindings and `@StreamListener`, `@JmsListener`, `JmsTemplate`, `@RabbitListener` (`queues` and `@QueueBinding`), `RabbitTemplate`, `Queue` / `Exchange` / `Binding` `@Bean` declarations | JPA `@Entity` / `@Table(name, schema)` with snake_case defaults, `@SecondaryTable`, `@JoinTable`, Spring Data repositories, Spring Data JDBC `@Table`, `JdbcTemplate` / `NamedParameterJdbcTemplate`, `@Query`; `@Scheduled`, ShedLock `@SchedulerLock`, Quartz jobs |
 | Micronaut | `@Controller(path)` + `@Get` / `@Post` / `@Put` / `@Patch` / `@Delete` / `@Head` / `@Options` (`value` / `uri` / `uris`), `${...}` placeholders, `micronaut.server.context-path` | declarative `@Client(id/value/path)` with `micronaut.http.services.<id>.url`, `HttpClient` literal calls | `@KafkaListener` / `@KafkaClient` + `@Topic`, `@RabbitListener` / `@Queue`, `@RabbitClient` / `@Binding` | `@MappedEntity`, JPA `@Entity`, Micronaut Data repositories, `@Scheduled` |
-| Quarkus / Jakarta REST | JAX-RS `@Path` + `@GET`…`@OPTIONS`, `@ApplicationPath`, `quarkus.http.root-path` / `quarkus.rest.path`, Reactive Routes `@Route` / `@RouteBase` | `@RegisterRestClient(configKey/baseUri)` with `quarkus.rest-client.<configKey>.url`, `RestClientBuilder` / `ClientBuilder` | SmallRye `@Incoming` / `@Outgoing` / `@Channel` + `Emitter`, resolved via `mp.messaging.*` | Panache `PanacheEntity` / `PanacheRepository`, `@Table`, `@NamedQuery`, `@Scheduled(every/cron)` |
+| Quarkus | JAX-RS `@Path` + `@GET`…`@OPTIONS`, `@ApplicationPath`, `quarkus.http.root-path` / `quarkus.rest.path`, Reactive Routes `@Route` / `@RouteBase` | `@RegisterRestClient(configKey/baseUri)` with `quarkus.rest-client.<configKey>.url`, `RestClientBuilder` / `ClientBuilder` | SmallRye `@Incoming` / `@Outgoing` / `@Channel` + `Emitter`, resolved via `mp.messaging.*` | Panache `PanacheEntity` / `PanacheRepository`, `@Table`, `@NamedQuery`, `@Scheduled(every/cron)` |
+| Jakarta EE / Java EE | JAX-RS `@Path` + `@GET`…`@OPTIONS` (`jakarta.ws.rs` and `javax.ws.rs`), `@ApplicationPath`, `web.xml` Jersey / RESTEasy servlet mapping, sub-resource locators, `@WebServlet(urlPatterns)` and `web.xml` servlet mappings | MicroProfile REST Client (`configKey`, FQCN or simple name `/mp-rest/url` from `microprofile-config.properties`), JAX-RS Client API `target` / `path` / verb chains when URLs are static | `@MessageDriven` `destination` / `destinationLookup`, `@Resource` `Queue` / `Topic` + `JMSContext.createProducer().send`, MicroProfile Reactive Messaging via `microprofile-config.properties` | JPA `@Entity` / `@Table` and `persistence.xml` `<class>` listings, EJB `@Schedule` timers |
 | Helidon MP | Jakarta REST | MicroProfile Rest Client | MicroProfile Reactive Messaging | JPA |
 | Helidon SE | `HttpRouting` / `Routing.builder()` | `WebClient` | — | `DbClient` |
 | Ktor | `routing`, nested `route` | `HttpClient.get/post/...` | — | — |
 | Vert.x Web | `router.get/post/...` | `WebClient` | — | — |
 | Javalin | `app.get/post/...` | — | — | — |
 | Spring JDBC / MyBatis / JPA | — | — | — | `JdbcTemplate` / `NamedParameterJdbcTemplate` / `JdbcClient`, MyBatis annotations, `createNativeQuery` |
+
+Known limitations: runtime-built URLs and non-literal `Client.path` arguments stay unmatched except for a `{}` segment; programmatic JAX-RS registration, servlet filters, JMS selectors, temporary destinations, EJB remote interfaces, CDI events, and `orm.xml` overrides are not extracted. Sub-resource locators resolve when the return type is a class in the same repository. `%profile.` Quarkus keys are ignored.
 
 ### Messaging
 
