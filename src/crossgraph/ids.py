@@ -42,6 +42,10 @@ def kafka_topic_id(topic: str) -> str:
     return f"kafka_topic:{topic}"
 
 
+def jms_destination_id(destination: str) -> str:
+    return f"jms_destination:{destination}"
+
+
 def rabbitmq_queue_id(queue: str) -> str:
     return f"rabbitmq_queue:{queue}"
 

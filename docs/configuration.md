@@ -141,13 +141,13 @@ Indexed languages / file types: Python, JavaScript, TypeScript / TSX, Java, Kotl
 
 ### Graph nodes
 
-`repository`, `file`, `symbol` (`class`, `interface`, `function`, `method`), `http_endpoint`, `http_client_call`, `db_table`, `kafka_topic`, `rabbitmq_queue`, `rabbitmq_exchange`, `nats_subject`, `sqs_queue`, `sns_topic`, `grpc_service`, `grpc_method`, `graphql_operation`, `k8s_service`, `infra_service`, `bpmn_process`, `bpmn_task_topic`, `bpmn_message`, `dmn_decision`, `artifact`, `soap_operation`, `schema_type`, `redis_key`, `mongo_collection`, `elasticsearch_index`, `s3_bucket`, `scip_symbol`.
+`repository`, `file`, `symbol` (`class`, `interface`, `function`, `method`), `http_endpoint`, `http_client_call`, `db_table`, `kafka_topic`, `jms_destination`, `rabbitmq_queue`, `rabbitmq_exchange`, `nats_subject`, `sqs_queue`, `sns_topic`, `grpc_service`, `grpc_method`, `graphql_operation`, `k8s_service`, `infra_service`, `bpmn_process`, `bpmn_task_topic`, `bpmn_message`, `dmn_decision`, `artifact`, `soap_operation`, `schema_type`, `redis_key`, `mongo_collection`, `elasticsearch_index`, `s3_bucket`, `scip_symbol`.
 
 ### Java / Kotlin frameworks
 
 | Framework | HTTP server | HTTP client | Messaging | DB / SQL |
 | --- | --- | --- | --- | --- |
-| Spring Boot | `@RestController` / `@Controller`, class- and method-level `@RequestMapping` (path arrays, `method`), `@GetMapping` / `@PostMapping` / `@PutMapping` / `@PatchMapping` / `@DeleteMapping`, `${property}` placeholders from `application.yml` / `application.properties`, `server.servlet.context-path`, WebFlux `RouterFunctions` | `@FeignClient` (`name` / `value` / `url` / `path`), `@HttpExchange` / `@GetExchange`…, `RestTemplate`, `WebClient`, Spring 6 `RestClient` | `@KafkaListener`, `KafkaTemplate`, `@RabbitListener`, `RabbitTemplate` | JPA `@Entity` / `@Table`, `@Query` |
+| Spring Boot | `@RestController` / `@Controller`, class- and method-level `@RequestMapping` (path arrays, `method`), `@GetMapping` / `@PostMapping` / `@PutMapping` / `@PatchMapping` / `@DeleteMapping`, `${property}` placeholders from `application.yml` / `application.properties`, `server.servlet.context-path`, WebFlux `RouterFunctions` | `@FeignClient` (`name` / `value` / `url` / `path`), `@HttpExchange` / `@GetExchange`…, `RestTemplate`, `WebClient`, Spring 6 `RestClient` | `@KafkaListener` (`topics`, `topicPattern`, `topicPartitions`, class-level + `@KafkaHandler`), `KafkaTemplate.send` / `sendDefault`, Spring Cloud Stream bindings and `@StreamListener`, `@JmsListener`, `JmsTemplate`, `@RabbitListener` (`queues` and `@QueueBinding`), `RabbitTemplate`, `Queue` / `Exchange` / `Binding` `@Bean` declarations | JPA `@Entity` / `@Table`, `@Query` |
 | Micronaut | `@Controller` + HTTP method annotations | `@Client`, `HttpClient.exchange/retrieve` | `@KafkaListener` / `@KafkaClient`, `@RabbitListener` / `@RabbitClient` | `@MappedEntity`, JDBC `@Query` |
 | Quarkus / Jakarta REST | `@Path` + `@GET`…`@OPTIONS` | `@RegisterRestClient`, `RestClientBuilder` / `ClientBuilder` | SmallRye `@Incoming` / `@Outgoing` / `@Channel` | Hibernate / Panache, `@NamedQuery` |
 | Helidon MP | Jakarta REST | MicroProfile Rest Client | MicroProfile Reactive Messaging | JPA |
@@ -159,7 +159,7 @@ Indexed languages / file types: Python, JavaScript, TypeScript / TSX, Java, Kotl
 
 ### Messaging
 
-Spring / Micronaut / SmallRye Kafka and RabbitMQ; Kafka Streams; Spring Cloud Stream; native Java, Python, Go, and Node Kafka clients; polyglot RabbitMQ (pika, aio-pika, amqplib, amqp); NATS / JetStream; AWS SQS / SNS; AsyncAPI 2.x / 3.x; Celery task names and MassTransit message types as RabbitMQ queue boundaries.
+Spring / Micronaut / SmallRye Kafka and RabbitMQ; Spring JMS destinations; Kafka Streams; Spring Cloud Stream functional bindings; native Java, Python, Go, and Node Kafka clients; polyglot RabbitMQ (pika, aio-pika, amqplib, amqp); NATS / JetStream; AWS SQS / SNS; AsyncAPI 2.x / 3.x; Celery task names and MassTransit message types as RabbitMQ queue boundaries.
 
 ### RPC, GraphQL, OpenAPI, and web
 

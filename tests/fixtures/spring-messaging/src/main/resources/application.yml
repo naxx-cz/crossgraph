@@ -1,0 +1,17 @@
+app:
+  topic: orders.created
+  jms: orders.jms
+  queue: orders.queue
+spring:
+  kafka:
+    template:
+      default-topic: orders.created
+  cloud:
+    stream:
+      default-binder: kafka
+      bindings:
+        orderEvents-in-0:
+          destination: orders.created
+          group: inventory
+        orderEvents-out-0:
+          destination: orders.created

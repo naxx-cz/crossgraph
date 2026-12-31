@@ -1,0 +1,8 @@
+name: spring-messaging
+repos:
+  - name: order-service
+    path: ./order-service
+  - name: inventory-service
+    path: ./inventory-service
+database:
+  url: sqlite:///./.crossgraph/graph.db

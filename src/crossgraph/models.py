@@ -15,6 +15,7 @@ class NodeKind(StrEnum):
     HTTP_CLIENT_CALL = "http_client_call"
     DB_TABLE = "db_table"
     KAFKA_TOPIC = "kafka_topic"
+    JMS_DESTINATION = "jms_destination"
     RABBITMQ_QUEUE = "rabbitmq_queue"
     RABBITMQ_EXCHANGE = "rabbitmq_exchange"
     NATS_SUBJECT = "nats_subject"
@@ -57,6 +58,8 @@ class EdgeKind(StrEnum):
     SQL_WRITES = "SQL_WRITES"
     KAFKA_PRODUCES = "KAFKA_PRODUCES"
     KAFKA_CONSUMES = "KAFKA_CONSUMES"
+    JMS_SENDS = "JMS_SENDS"
+    JMS_CONSUMES = "JMS_CONSUMES"
     RABBITMQ_PUBLISHES = "RABBITMQ_PUBLISHES"
     RABBITMQ_CONSUMES = "RABBITMQ_CONSUMES"
     NATS_PUBLISHES = "NATS_PUBLISHES"
@@ -124,6 +127,8 @@ BOUNDARY_EDGES = frozenset(
         EdgeKind.SQL_WRITES,
         EdgeKind.KAFKA_PRODUCES,
         EdgeKind.KAFKA_CONSUMES,
+        EdgeKind.JMS_SENDS,
+        EdgeKind.JMS_CONSUMES,
         EdgeKind.RABBITMQ_PUBLISHES,
         EdgeKind.RABBITMQ_CONSUMES,
         EdgeKind.NATS_PUBLISHES,
@@ -179,6 +184,7 @@ SHARED_BOUNDARY_KINDS = frozenset(
     {
         NodeKind.DB_TABLE,
         NodeKind.KAFKA_TOPIC,
+        NodeKind.JMS_DESTINATION,
         NodeKind.RABBITMQ_QUEUE,
         NodeKind.RABBITMQ_EXCHANGE,
         NodeKind.NATS_SUBJECT,

@@ -18,6 +18,7 @@ KIND_HEADINGS = {
     "http_endpoint": "HTTP endpoints",
     "http_client_call": "HTTP client calls",
     "kafka_topic": "Kafka topics",
+    "jms_destination": "JMS destinations",
     "db_table": "SQL tables",
     "k8s_service": "Kubernetes services",
     "infra_service": "Infrastructure services",
@@ -64,7 +65,9 @@ def render_comment(
     link_context: dict[str, Any] | None = None,
 ) -> str:
     """Render one sticky Markdown comment from an impact-diff payload."""
-    budget = resolve_token_budget(token_budget if token_budget is not None else DEFAULT_TOKEN_BUDGET)
+    budget = resolve_token_budget(
+        token_budget if token_budget is not None else DEFAULT_TOKEN_BUDGET
+    )
     limit = DEFAULT_MAX_ITEMS if max_items is None else max(1, int(max_items))
     context = link_context or {}
     if impact.get("error"):
@@ -80,12 +83,16 @@ def render_comment(
         )
 
     origin = str(impact.get("repo") or "repository")
-    changed = [str(item.get("path")) for item in impact.get("changed_files") or [] if item.get("path")]
+    changed = [
+        str(item.get("path")) for item in impact.get("changed_files") or [] if item.get("path")
+    ]
     boundaries = _boundary_rows(impact)
     repos = _repo_rows(impact, origin)
     selected_boundaries, selected_repos, omitted = _select_items(boundaries, repos, limit)
 
-    def build(boundary_rows: list[dict[str, Any]], repo_rows: list[dict[str, Any]], omitted_count: int) -> str:
+    def build(
+        boundary_rows: list[dict[str, Any]], repo_rows: list[dict[str, Any]], omitted_count: int
+    ) -> str:
         lines = [
             COMMENT_MARKER,
             "## CrossGraph blast radius",
@@ -140,7 +147,9 @@ def render_comment(
 
 
 def highest_risk(impact: dict[str, Any]) -> str | None:
-    risks = [str(item.get("risk")) for item in impact.get("impacted_repos") or [] if item.get("risk")]
+    risks = [
+        str(item.get("risk")) for item in impact.get("impacted_repos") or [] if item.get("risk")
+    ]
     if not risks:
         return None
     return sorted(risks, key=lambda value: RISK_ORDER.get(value, 9))[0]
@@ -179,7 +188,10 @@ def _enrich_boundary(store: GraphStore, item: dict[str, Any]) -> dict[str, Any]:
     for edge in (*outgoing, *incoming):
         if edge.kind in INTRA_REPO_EDGES:
             continue
-        if edge.kind not in BOUNDARY_EDGES and str(edge.kind) not in {"DEPENDS_ON", "DEPENDS_ON_ARTIFACT"}:
+        if edge.kind not in BOUNDARY_EDGES and str(edge.kind) not in {
+            "DEPENDS_ON",
+            "DEPENDS_ON_ARTIFACT",
+        }:
             continue
         record = {
             "kind": str(edge.kind),
@@ -188,7 +200,9 @@ def _enrich_boundary(store: GraphStore, item: dict[str, Any]) -> dict[str, Any]:
             "evidence": list(edge.evidence or []),
         }
         edges.append(record)
-        if edge.confidence is not None and (best_confidence is None or edge.confidence > best_confidence):
+        if edge.confidence is not None and (
+            best_confidence is None or edge.confidence > best_confidence
+        ):
             best_confidence = float(edge.confidence)
             best_rule = edge.rule
         for site in edge.evidence or []:
@@ -211,7 +225,9 @@ def _enrich_boundary(store: GraphStore, item: dict[str, Any]) -> dict[str, Any]:
         payload["confidence"] = best_confidence
     if best_rule:
         payload["rule"] = best_rule
-    repos = sorted({str(site.get("repo")) for site in payload["evidence_sites"] if site.get("repo")})
+    repos = sorted(
+        {str(site.get("repo")) for site in payload["evidence_sites"] if site.get("repo")}
+    )
     if repos:
         payload["repos"] = repos
     return payload
@@ -290,7 +306,9 @@ def _render_boundary(item: dict[str, Any], context: dict[str, Any]) -> list[str]
     for repo in sorted(grouped):
         rendered = []
         for site in grouped[repo][:6]:
-            rendered.append(_format_site(site, context, default_repo=None if repo == "shared" else repo))
+            rendered.append(
+                _format_site(site, context, default_repo=None if repo == "shared" else repo)
+            )
         rendered = [value for value in rendered if value]
         if rendered:
             lines.append(f"  - `{repo}`: " + "; ".join(rendered))
@@ -318,7 +336,9 @@ def _render_repo(item: dict[str, Any], origin: str) -> list[str]:
     return lines
 
 
-def _format_site(site: dict[str, Any], context: dict[str, Any], *, default_repo: str | None) -> str | None:
+def _format_site(
+    site: dict[str, Any], context: dict[str, Any], *, default_repo: str | None
+) -> str | None:
     path = site.get("path") or site.get("file")
     line = site.get("line")
     repo = site.get("repo") or default_repo
@@ -326,7 +346,9 @@ def _format_site(site: dict[str, Any], context: dict[str, Any], *, default_repo:
     if not label:
         name = site.get("name")
         return f"`{name}`" if name else None
-    url = _blob_url(context, repo=str(repo) if repo else None, path=str(path) if path else None, line=line)
+    url = _blob_url(
+        context, repo=str(repo) if repo else None, path=str(path) if path else None, line=line
+    )
     if url:
         return f"[`{label}`]({url})"
     return f"`{label}`"
@@ -347,7 +369,9 @@ def _blob_url(
     head_sha = str(context.get("head_sha") or "")
     prefixes = context.get("path_prefixes") or {}
     mapped = (context.get("repo_github") or {}).get(repo or "")
-    target_repo = mapped or (github_repo if repo in {None, "", origin_repo} or repo == origin_repo else "")
+    target_repo = mapped or (
+        github_repo if repo in {None, "", origin_repo} or repo == origin_repo else ""
+    )
     sha = str((context.get("repo_shas") or {}).get(repo or "") or "")
     if not sha and (not repo or repo == origin_repo):
         sha = head_sha
@@ -378,7 +402,12 @@ def _dedupe_sites(sites: list[dict[str, Any]]) -> list[dict[str, Any]]:
     unique: list[dict[str, Any]] = []
     seen: set[tuple[Any, ...]] = set()
     for site in sites:
-        key = (site.get("repo"), site.get("path") or site.get("file"), site.get("line"), site.get("name"))
+        key = (
+            site.get("repo"),
+            site.get("path") or site.get("file"),
+            site.get("line"),
+            site.get("name"),
+        )
         if key in seen:
             continue
         seen.add(key)

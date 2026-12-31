@@ -16,6 +16,7 @@ CHARS_PER_TOKEN = 4
 RISK_ORDER = {"high": 0, "medium": 1, "low": 2}
 NODE_KIND_ORDER = {
     "kafka_topic": 0,
+    "jms_destination": 0,
     "db_table": 0,
     "rabbitmq_queue": 0,
     "rabbitmq_exchange": 0,
@@ -49,6 +50,7 @@ BOUNDARY_EDGE_PREFIXES = (
     "HTTP_",
     "SQL_",
     "KAFKA_",
+    "JMS_",
     "RABBITMQ_",
     "NATS_",
     "SQS_",
@@ -175,7 +177,9 @@ def compact_edge(edge: dict[str, Any], *, include_evidence: bool = False) -> dic
     return compact_value(payload)
 
 
-def format_list_repos(rows: list[dict[str, Any]], token_budget: int | None = None) -> dict[str, Any]:
+def format_list_repos(
+    rows: list[dict[str, Any]], token_budget: int | None = None
+) -> dict[str, Any]:
     items = [compact_value(row) for row in rows]
     return _budget_list(items, token_budget, item_label="repos")
 
@@ -208,10 +212,12 @@ def format_symbol_context(
     if payload.get("error"):
         return _finalize(dict(payload), token_budget, omitted={})
     outgoing = [
-        compact_edge(edge, include_evidence=include_evidence) for edge in payload.get("outgoing") or []
+        compact_edge(edge, include_evidence=include_evidence)
+        for edge in payload.get("outgoing") or []
     ]
     incoming = [
-        compact_edge(edge, include_evidence=include_evidence) for edge in payload.get("incoming") or []
+        compact_edge(edge, include_evidence=include_evidence)
+        for edge in payload.get("incoming") or []
     ]
     outgoing.sort(key=_edge_rank)
     incoming.sort(key=_edge_rank)
@@ -342,14 +348,14 @@ def format_impact(payload: dict[str, Any], token_budget: int | None = None) -> d
             compacted = compact_node(item)
             if compacted:
                 compacted_items.append(compacted)
-        compacted_items.sort(key=lambda item: (0 if item.get("line_overlap") else 1, str(item.get("name"))))
+        compacted_items.sort(
+            key=lambda item: (0 if item.get("line_overlap") else 1, str(item.get("name")))
+        )
         if compacted_items:
             boundaries[kind] = compacted_items
     impacted = []
     for item in payload.get("impacted_repos") or []:
-        edge_types = [
-            edge for edge in item.get("edge_types") or [] if edge not in LOCAL_EDGE_KINDS
-        ]
+        edge_types = [edge for edge in item.get("edge_types") or [] if edge not in LOCAL_EDGE_KINDS]
         impacted.append(
             compact_value(
                 {
@@ -413,7 +419,10 @@ def format_flow(
 ) -> dict[str, Any]:
     if payload.get("error"):
         return _finalize(dict(payload), token_budget, omitted={})
-    hops = [_compact_flow_hop(hop, include_evidence=include_evidence) for hop in payload.get("hops") or []]
+    hops = [
+        _compact_flow_hop(hop, include_evidence=include_evidence)
+        for hop in payload.get("hops") or []
+    ]
     hops.sort(key=lambda hop: int(hop.get("step") or 0))
     budget = resolve_token_budget(token_budget)
     result = compact_value(
@@ -543,12 +552,14 @@ def _compact_mermaid(hops: list[dict[str, Any]], start: dict[str, Any]) -> str:
         src_id = mid(str(hop.get("from_id") or hop.get("from_node") or "src"))
         dst_id = mid(str(hop.get("to_id") or hop.get("to_node") or "dst"))
         if src_id not in seen:
-            lines.append(f'  {src_id}["{_mermaid_label(hop.get("from_repo"), hop.get("from_node"))}"]')
+            lines.append(
+                f'  {src_id}["{_mermaid_label(hop.get("from_repo"), hop.get("from_node"))}"]'
+            )
             seen.add(src_id)
         if dst_id not in seen:
             lines.append(f'  {dst_id}["{_mermaid_label(hop.get("to_repo"), hop.get("to_node"))}"]')
             seen.add(dst_id)
-        lines.append(f'  {src_id} -->|{hop.get("edge_type")}| {dst_id}')
+        lines.append(f"  {src_id} -->|{hop.get('edge_type')}| {dst_id}")
     return "\n".join(lines)
 
 
@@ -567,7 +578,9 @@ def _flow_summary(payload: dict[str, Any]) -> str:
     cross = [
         hop
         for hop in hops
-        if hop.get("from_repo") and hop.get("to_repo") and hop.get("from_repo") != hop.get("to_repo")
+        if hop.get("from_repo")
+        and hop.get("to_repo")
+        and hop.get("from_repo") != hop.get("to_repo")
     ]
     return (
         f"{len(hops)} hop(s) from {start_name} across {len(repos)} repo(s)"
@@ -586,21 +599,39 @@ def _node_rank(node: dict[str, Any]) -> tuple[int, str, str]:
 
 def _edge_rank(edge: dict[str, Any]) -> tuple[int, str]:
     kind = str(edge.get("kind") or "")
-    boundary = 0 if kind.startswith(BOUNDARY_EDGE_PREFIXES) or kind in {"DEPENDS_ON", "DEPENDS_ON_ARTIFACT"} else 1
+    boundary = (
+        0
+        if kind.startswith(BOUNDARY_EDGE_PREFIXES) or kind in {"DEPENDS_ON", "DEPENDS_ON_ARTIFACT"}
+        else 1
+    )
     return (boundary, kind)
 
 
 def _hop_rank(hop: dict[str, Any]) -> tuple[int, str]:
-    cross = 0 if hop.get("from_repo") and hop.get("to_repo") and hop.get("from_repo") != hop.get("to_repo") else 1
+    cross = (
+        0
+        if hop.get("from_repo")
+        and hop.get("to_repo")
+        and hop.get("from_repo") != hop.get("to_repo")
+        else 1
+    )
     return (cross, str(hop.get("kind") or hop.get("edge_type") or ""))
 
 
-def _budget_list(items: list[dict[str, Any]], token_budget: int | None, *, item_label: str) -> dict[str, Any]:
+def _budget_list(
+    items: list[dict[str, Any]], token_budget: int | None, *, item_label: str
+) -> dict[str, Any]:
     budget = resolve_token_budget(token_budget)
     kept = list(items)
     omitted = 0
     payload = {"items": kept, "total": len(items)}
-    while kept and _finalize(payload, budget, omitted={item_label: omitted} if omitted else {})["estimated_tokens"] > budget:
+    while (
+        kept
+        and _finalize(payload, budget, omitted={item_label: omitted} if omitted else {})[
+            "estimated_tokens"
+        ]
+        > budget
+    ):
         kept.pop()
         omitted += 1
         payload = {"items": kept, "total": len(items)}
@@ -744,7 +775,9 @@ def _over_budget(payload: dict[str, Any], budget: int, omitted: dict[str, int]) 
     return _finalize(payload, budget, omitted=omitted)["estimated_tokens"] > budget
 
 
-def _finalize(payload: dict[str, Any], token_budget: int | None, *, omitted: dict[str, int]) -> dict[str, Any]:
+def _finalize(
+    payload: dict[str, Any], token_budget: int | None, *, omitted: dict[str, int]
+) -> dict[str, Any]:
     budget = (
         token_budget
         if isinstance(token_budget, int) and token_budget >= MIN_TOKEN_BUDGET
