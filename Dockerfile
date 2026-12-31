@@ -39,7 +39,8 @@ ENV PATH="/app/.venv/bin:$PATH" \
 
 RUN chmod 0755 /usr/local/bin/docker-entrypoint.sh \
     && mkdir -p /data /workspace /workspace/repos /workspace/scip \
-    && chown -R crossgraph:crossgraph /data /workspace /app
+    && chown -R crossgraph:crossgraph /data /workspace /app \
+    && /usr/local/bin/python -m pip uninstall -y pip
 
 USER crossgraph
 
