@@ -1,0 +1,5 @@
+micronaut:
+  http:
+    services:
+      catalog:
+        url: http://catalog-service:8080

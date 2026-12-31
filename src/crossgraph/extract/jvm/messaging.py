@@ -11,7 +11,12 @@ from crossgraph.extract.jvm.annotations import (
     first_annotation_path,
     iter_annotations,
 )
-from crossgraph.extract.jvm.config import load_messaging_config, resolve_channel
+from crossgraph.extract.jvm.config import (
+    load_application_properties,
+    load_messaging_config,
+    resolve_channel,
+    resolve_placeholders,
+)
 from crossgraph.extract.jvm.spring_messaging import extract_spring_messaging
 from crossgraph.ids import (
     file_id,
@@ -40,6 +45,7 @@ def extract_jvm_messaging(ctx: FileContext) -> Extraction:
 def _extract_micronaut_messaging(ctx: FileContext, result: Extraction) -> None:
     source = ctx.source
     owner = file_id(ctx.repo, ctx.relative_path)
+    properties = load_application_properties(ctx.repo_root)
     if "@KafkaListener" in source or "@KafkaClient" in source or "@Topic" in source:
         annotations = iter_annotations(source)
         current_role = "consume"
@@ -49,21 +55,21 @@ def _extract_micronaut_messaging(ctx: FileContext, result: Extraction) -> None:
             elif name == "KafkaListener":
                 current_role = "consume"
             elif name == "Topic":
-                topic = annotation_path(args)
+                topic = resolve_placeholders(annotation_path(args), properties)
                 if topic:
                     _add_kafka(result, owner, topic, current_role, line_of(source, start))
     if "@RabbitListener" in source or "@RabbitClient" in source or "@Queue" in source:
         queues = [
-            annotation_path(args)
+            resolve_placeholders(annotation_path(args), properties)
             for name, args, _start in iter_annotations(source)
             if name == "Queue" and annotation_path(args)
         ]
         bindings = [
-            annotation_path(args)
+            resolve_placeholders(annotation_path(args), properties)
             for name, args, _start in iter_annotations(source)
             if name == "Binding" and annotation_path(args)
         ]
-        exchange = first_annotation_path(source, "RabbitClient")
+        exchange = resolve_placeholders(first_annotation_path(source, "RabbitClient"), properties)
         if exchange:
             result.nodes.append(
                 Node(

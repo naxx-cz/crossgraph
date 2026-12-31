@@ -1,0 +1,8 @@
+name: micronaut-spring
+repos:
+  - name: catalog-service
+    path: ./catalog-service
+  - name: order-service
+    path: ./order-service
+database:
+  url: sqlite:///./.crossgraph/graph.db
