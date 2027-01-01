@@ -395,6 +395,8 @@ Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md). Sca
 ## Glama
 
 [![naxx-cz/crossgraph MCP server](https://glama.ai/mcp/servers/naxx-cz/crossgraph/badges/score.svg)](https://glama.ai/mcp/servers/naxx-cz/crossgraph)
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-naxx-cz-crossgraph-211b156d/badge.svg)](https://www.tensorblock.co/mcp/servers/github-naxx-cz-crossgraph-211b156d)
+
 
 ## License
 
