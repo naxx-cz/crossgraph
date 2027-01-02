@@ -1,6 +1,6 @@
 [project]
 name = "crossgraph"
-version = "0.7.0"
+version = "0.7.1"
 description = "Multi-repo code and system graph engine with an MCP server for AI coding agents."
 readme = "README.md"
 license = "MIT"

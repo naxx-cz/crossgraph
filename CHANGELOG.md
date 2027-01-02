@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## [0.7.1](https://github.com/naxx-cz/crossgraph/compare/v0.7.0...v0.7.1) (2027-01-01)
+
+
+### Documentation
+
+* add TensorBlock MCP Index badge ([#57](https://github.com/naxx-cz/crossgraph/issues/57)) ([9ed0c43](https://github.com/naxx-cz/crossgraph/commit/9ed0c43872207e850b2a7965ee3c9de78e34228a))
+
 ## [0.7.0](https://github.com/naxx-cz/crossgraph/compare/v0.6.1...v0.7.0) (2026-12-31)
 
 
